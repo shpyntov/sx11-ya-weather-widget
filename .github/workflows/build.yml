@@ -4,7 +4,7 @@ on:
     branches: [main]
   workflow_dispatch:
 permissions:
-  contents: read
+  contents: write
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -28,3 +28,14 @@ jobs:
           name: coolray-sx11-widget-debug
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
+      - name: Publish APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp app/build/outputs/apk/debug/app-debug.apk coolray-sx11-widget.apk
+          tag="build-${GITHUB_RUN_NUMBER}"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            gh release upload "$tag" coolray-sx11-widget.apk --clobber
+          else
+            gh release create "$tag" coolray-sx11-widget.apk --target "$GITHUB_SHA" --title "Debug APK build ${GITHUB_RUN_NUMBER}" --notes "Test APK for Android 4.3+. Debug signed; not a production release."
+          fi
