@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Coolray SX11 — часы и погода</string>
+    <string name="no_temperature">—°</string>
+    <string name="weather_unavailable">Погода не подключена</string>
+    <string name="install_hint">Для добавления виджета откройте меню виджетов лаунчера.</string>
+</resources>
