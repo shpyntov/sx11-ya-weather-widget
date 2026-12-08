@@ -1,6 +1,21 @@
-<!doctype html>
-<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Coolray Weather — APK</title><style>
-*{box-sizing:border-box}body{margin:0;background:#10151d;color:#eef3fa;font:16px/1.6 system-ui,Arial,sans-serif}main{max-width:640px;margin:auto;padding:28px 20px}header{color:#8ac5ff;letter-spacing:2px;font-weight:bold;border-bottom:1px solid #354252;padding-bottom:16px}h1{font-size:clamp(28px,6vw,42px);line-height:1.15;margin:36px 0 12px}p,small{color:#b4c0d0}.panel{background:#1b2330;border:1px solid #354252;border-radius:16px;padding:24px;margin:24px 0}a{color:#8ac5ff}.download{display:block;background:#8ac5ff;color:#10151d;text-align:center;padding:15px;border-radius:10px;font-weight:bold;text-decoration:none;margin:18px 0 8px}a:focus-visible{outline:3px solid white;outline-offset:4px}li{margin:8px 0}footer{border-top:1px solid #354252;margin-top:30px;padding-top:16px}h2{font-size:21px}
-</style></head><body><main><header>COOLRAY / SX11</header><h1>Coolray Weather</h1><p>Виджет часов и погоды для Geely Coolray SX11 · Android 4.3+</p><section class="panel"><small>Последний опубликованный APK</small><h2 id="version">Последняя сборка</h2><p id="status" aria-live="polite">Загрузка сведений о релизе…</p><a class="download" href="https://github.com/shpyntov/coolray-sx11-yandex-weather-widget/releases/latest/download/coolray-sx11-widget.apk">Скачать APK</a><small>Без ZIP-архива. Тестовая сборка.</small><noscript><p>Ссылка на последний APK работает без JavaScript.</p></noscript></section><h2>Установка</h2><ol><li>Скачайте APK и перенесите его на магнитолу.</li><li>Разрешите установку из неизвестных источников при необходимости.</li><li>Установите приложение и добавьте виджет в лаунчере.</li></ol><p>Часы и дата реализованы. Погода ещё не подключена; совместимость с магнитолой требует проверки.</p><h2>История версий</h2><ul id="history"><li><a href="https://github.com/shpyntov/coolray-sx11-yandex-weather-widget/releases">Все релизы GitHub</a></li></ul><footer><a href="https://github.com/shpyntov/coolray-sx11-yandex-weather-widget">Исходный код на GitHub</a></footer></main><script>
-(function(){var api='https://api.github.com/repos/shpyntov/coolray-sx11-yandex-weather-widget/releases';function get(url,cb){var x=new XMLHttpRequest();x.open('GET',url,true);x.onload=function(){if(x.status===200){try{cb(JSON.parse(x.responseText))}catch(e){fallback()}}else{fallback()}};x.onerror=fallback;x.timeout=10000;x.ontimeout=fallback;x.send()}function fallback(){document.getElementById('status').textContent='Сведения недоступны. Ссылка ведёт на последний опубликованный APK.'}get(api+'/latest',function(r){document.getElementById('version').textContent=r.tag_name;document.getElementById('status').textContent='Опубликовано: '+new Date(r.published_at).toLocaleDateString('ru-RU');});get(api+'?per_page=5',function(rs){var list=document.getElementById('history');rs.forEach(function(r){if(r.draft||r.prerelease)return;var li=document.createElement('li'),a=document.createElement('a');a.href=r.html_url;a.textContent=r.name||r.tag_name;li.appendChild(a);list.insertBefore(li,list.lastChild)})})})();
-</script></body></html>
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Coolray SX11</title>
+<style type="text/css">
+body { background: #fff; color: #222; font: 20px Arial, sans-serif; margin: 20px; text-align: center; }
+h1 { font-size: 28px; }
+.download { display: block; max-width: 420px; margin: 24px auto; padding: 20px 10px; background: #245da8; color: #fff; font-weight: bold; text-decoration: none; }
+p { font-size: 18px; }
+</style>
+</head>
+<body>
+<h1>Geely Coolray SX11</h1>
+<p>Виджет часов и погоды</p>
+<p>Android 4.3 и выше</p>
+<p><a class="download" href="https://github.com/shpyntov/coolray-sx11-yandex-weather-widget/releases/latest/download/coolray-sx11-widget.apk">Скачать последний APK</a></p>
+<p>Тестовая версия. Погода пока не подключена.</p>
+</body>
+</html>
