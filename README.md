@@ -2,6 +2,8 @@
 
 Виджет часов и погоды для Geely Coolray SX11 (Android 4.3, API 18).
 
+**Сайт проекта и скачивание APK:** [shpyntov.github.io/sx11-ya-weather-widget](https://shpyntov.github.io/sx11-ya-weather-widget/)
+
 ## MVP
 - Java, XML, AppWidgetProvider, RemoteViews, TextClock.
 - Часы, дата, температура, состояние погоды и город.
