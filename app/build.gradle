@@ -6,8 +6,8 @@ android {
         applicationId 'com.coolray.sx11.widget'
         minSdk 18
         targetSdk 32
-        versionCode 20
-        versionName '0.5.7'
+        versionCode 21
+        versionName '0.5.8'
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_1_8
