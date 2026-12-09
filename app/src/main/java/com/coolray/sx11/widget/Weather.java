@@ -315,13 +315,13 @@ final class Weather {
         android.net.ConnectivityManager cm=(android.net.ConnectivityManager)app.getSystemService(Context.CONNECTIVITY_SERVICE);
         android.net.NetworkInfo net=cm==null?null:cm.getActiveNetworkInfo();
         final boolean online=net!=null&&net.isConnected();
-        if(!force&&!queued.compareAndSet(false,true))return;
+        if(!force&&!queued.compareAndSet(false,true)){if(done!=null)new android.os.Handler(android.os.Looper.getMainLooper()).post(done);return;}
         worker.execute(()->{
             try{
                 SharedPreferences config=prefs(app);
                 long now=System.currentTimeMillis(), last=config.getLong("cycle_attempt",0);
                 String query=config.getString("city","");
-                if(!force&&query.equals(config.getString("cycle_query",null))&&now>=last&&now-last<RefreshPolicy.delayMillis(interval(config,false),config.getBoolean("cycle_failed",false)))return;
+                if(!force&&query.equals(config.getString("cycle_query",null))&&now>=last&&!config.getBoolean("cycle_pending",false)&&now-last<RefreshPolicy.delayMillis(interval(config,false),config.getBoolean("cycle_failed",false)))return;
                 cycleDisplay=display(app);WeatherSnapshot.save(app,cycleDisplay);cycling=true;
                 config.edit().putLong("cycle_attempt",now).putString("cycle_query",query).putBoolean("cycle_pending",true).commit();
                 Location fix=null;
