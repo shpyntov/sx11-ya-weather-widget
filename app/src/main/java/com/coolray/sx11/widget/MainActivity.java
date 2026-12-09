@@ -106,6 +106,10 @@ public class MainActivity extends Activity {
         for(int i=0;i<Weather.INTERVALS.length;i++)if(Weather.INTERVALS[i]==Weather.interval(wp,false))interval.setSelection(i);
         TextView attribution=new TextView(this); attribution.setText("Источники данных: Open-Meteo.com / Яндекс Погода"); root.addView(attribution);
         TextView status=new TextView(this); root.addView(status);
+        TextView diagnostic=new TextView(this); root.addView(diagnostic);
+        diagnostic.setText(Weather.diagnostics(this));
+        Button diagnosticRefresh=new Button(this); diagnosticRefresh.setText("Обновить диагностику GPS"); root.addView(diagnosticRefresh);
+        diagnosticRefresh.setOnClickListener(v->diagnostic.setText(Weather.diagnostics(this)));
         Button weatherSave=new Button(this); weatherSave.setText("Сохранить и проверить подключение"); root.addView(weatherSave);
         weatherSave.setOnClickListener(v->{
             boolean y=ya.isChecked();
@@ -117,7 +121,7 @@ public class MainActivity extends Activity {
             wp.edit().putBoolean("ya_enabled",y).putString("key",k).putString("city",name).putInt("interval",Weather.INTERVALS[interval.getSelectedItemPosition()]).remove("open_interval").remove("ya_interval").apply();
             ClockWidget.refresh(this);
             weatherSave.setEnabled(false); status.setText("Проверяем подключение…");
-            Weather.request(this,true,()->{weatherSave.setEnabled(true);status.setText("Open-Meteo: "+getSharedPreferences("weather_open",0).getString("error","OK")+"\nЯндекс: "+(y?getSharedPreferences("weather_yandex",0).getString("error","OK"):"выключен"));});
+            Weather.request(this,true,()->{weatherSave.setEnabled(true);diagnostic.setText(Weather.diagnostics(this));status.setText("Open-Meteo: "+getSharedPreferences("weather_open",0).getString("error","OK")+"\nЯндекс: "+(y?getSharedPreferences("weather_yandex",0).getString("error","OK"):"выключен"));});
         });
         render();
     }
