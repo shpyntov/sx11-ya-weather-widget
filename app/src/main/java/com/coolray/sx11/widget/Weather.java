@@ -68,6 +68,9 @@ final class Weather {
     static void request(Context c, boolean force, Runnable done) {
         final Context app=c.getApplicationContext();
         if(!force && System.currentTimeMillis()-prefs(app).getLong("updated",0)<Math.max(prefs(app).getString("provider","open").equals("yandex")?60:30,prefs(app).getInt("interval",60))*60000L)return;
+        android.net.ConnectivityManager cm=(android.net.ConnectivityManager)app.getSystemService(Context.CONNECTIVITY_SERVICE);
+        android.net.NetworkInfo net=cm==null?null:cm.getActiveNetworkInfo();
+        if(!force && (net==null || !net.isConnected()))return;
         new Thread(()->{try{fetch(app,force);}catch(Exception e){prefs(app).edit().putString("error",e.getMessage()==null?"Ошибка сети":e.getMessage()).apply();}ClockWidget.refresh(app);if(done!=null)new android.os.Handler(android.os.Looper.getMainLooper()).post(done);}).start();
     }
 }
