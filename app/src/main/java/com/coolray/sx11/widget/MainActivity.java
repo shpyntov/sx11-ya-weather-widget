@@ -10,6 +10,9 @@ import android.widget.*;
 public class MainActivity extends Activity {
     private int color, opacity, shine;
     private ImageView preview;
+    private CheckBox frame;
+    private SeekBar frameBrightness, frameWidth, frameCorner;
+    private TextView frameBrightnessLabel, frameWidthLabel, frameCornerLabel;
     private EditText hex;
     private SeekBar opacityBar, shineBar;
     private TextView opacityLabel, shineLabel;
@@ -58,10 +61,22 @@ public class MainActivity extends Activity {
             }
             public void afterTextChanged(android.text.Editable e) {}
         });
+        frame = new CheckBox(this); frame.setText("Гранёная рамка"); root.addView(frame);
+        frame.setChecked(p.getBoolean("frame",false));
+        frameBrightnessLabel=new TextView(this); root.addView(frameBrightnessLabel);
+        frameBrightness=new SeekBar(this); frameBrightness.setMax(100); frameBrightness.setProgress(p.getInt("frame_brightness",35)); root.addView(frameBrightness);
+        frameWidthLabel=new TextView(this); root.addView(frameWidthLabel);
+        frameWidth=new SeekBar(this); frameWidth.setMax(7); frameWidth.setProgress(p.getInt("frame_width",2)-1); root.addView(frameWidth);
+        frameCornerLabel=new TextView(this); root.addView(frameCornerLabel);
+        frameCorner=new SeekBar(this); frameCorner.setMax(24); frameCorner.setProgress(p.getInt("frame_corner",12)); root.addView(frameCorner);
+        frame.setOnCheckedChangeListener((v,on)->render());
+        frameBrightness.setOnSeekBarChangeListener(listener);
+        frameWidth.setOnSeekBarChangeListener(listener);
+        frameCorner.setOnSeekBarChangeListener(listener);
         Button save = new Button(this); save.setText("Применить к виджету"); root.addView(save);
         save.setOnClickListener(v -> {
             if (!hex.getText().toString().matches("#[0-9a-fA-F]{6}")) { hex.setError("Введите #RRGGBB"); return; }
-            GlassHighlight.prefs(this).edit().putInt("color",color).putInt("opacity",opacity).putInt("shine",shine).apply();
+            GlassHighlight.prefs(this).edit().putInt("color",color).putInt("opacity",opacity).putInt("shine",shine).putBoolean("frame",frame.isChecked()).putInt("frame_brightness",frameBrightness.getProgress()).putInt("frame_width",frameWidth.getProgress()+1).putInt("frame_corner",frameCorner.getProgress()).apply();
             ClockWidget.refresh(this);
             Toast.makeText(this,"Настройки сохранены",Toast.LENGTH_SHORT).show();
         });
@@ -71,6 +86,7 @@ public class MainActivity extends Activity {
             hex.setText(String.format(java.util.Locale.US,"#%06X",color));
             opacityBar.setProgress(GlassHighlight.DEFAULT_OPACITY);
             shineBar.setProgress(GlassHighlight.DEFAULT_SHINE);
+            frame.setChecked(false); frameBrightness.setProgress(35); frameWidth.setProgress(1); frameCorner.setProgress(12);
             render();
         });
         TextView weatherTitle = new TextView(this); weatherTitle.setText("Настройки погоды"); weatherTitle.setTextSize(22); root.addView(weatherTitle);
@@ -114,6 +130,12 @@ public class MainActivity extends Activity {
     private void render() {
         opacityLabel.setText("Прозрачность фона: " + (100-opacity) + "%");
         shineLabel.setText("Яркость блика: " + shine + "%");
-        preview.setImageBitmap(GlassHighlight.create(color,opacity,shine));
+        if(frame==null || frameCorner==null)return;
+        boolean on=frame.isChecked();
+        frameBrightness.setEnabled(on); frameWidth.setEnabled(on); frameCorner.setEnabled(on);
+        frameBrightnessLabel.setText("Яркость рамки: "+frameBrightness.getProgress()+"%");
+        frameWidthLabel.setText("Толщина рамки: "+(frameWidth.getProgress()+1)+" dp");
+        frameCornerLabel.setText("Скос углов: "+frameCorner.getProgress()+" dp");
+        preview.setImageBitmap(GlassHighlight.create(color,opacity,shine,on,frameBrightness.getProgress(),frameWidth.getProgress()+1,frameCorner.getProgress()));
     }
 }
