@@ -22,13 +22,15 @@ public class ClockWidget extends AppWidgetProvider {
             RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.clock_widget);
             views.setImageViewBitmap(R.id.glass_highlight, bitmap);
             android.content.SharedPreferences p = Weather.prefs(context);
-            String icon=p.getString("icon","");
-            views.setViewVisibility(R.id.weather_icon,p.contains("temp")&&!icon.isEmpty()?android.view.View.VISIBLE:android.view.View.GONE);
+            long age=System.currentTimeMillis()-p.getLong("updated",0);
+            boolean valid=p.contains("temp") && age>=0 && age<6*60*60*1000L;
+            String icon=valid?p.getString("icon",""):"unavailable";
+            views.setViewVisibility(R.id.weather_icon,!icon.isEmpty()?android.view.View.VISIBLE:android.view.View.GONE);
             views.setImageViewBitmap(R.id.weather_icon,WeatherIcon.create(icon));
-            views.setTextViewText(R.id.weather_temp,p.getString("temp","—°"));
-            views.setTextViewText(R.id.weather_place,p.getString("place",""));
-            views.setTextViewText(R.id.weather_status,p.getString("desc",p.getString("error","Укажите город")));
-            views.setTextViewText(R.id.weather_feels,p.getString("feels","")+(p.contains("error")&&p.contains("temp")?" • кеш":""));
+            views.setTextViewText(R.id.weather_temp,valid?p.getString("temp","—°"):"—°");
+            views.setTextViewText(R.id.weather_place,p.getString("place",p.getString("city","")));
+            views.setTextViewText(R.id.weather_status,valid?p.getString("desc",""):"");
+            views.setTextViewText(R.id.weather_feels,valid?p.getString("feels",""):"");
             manager.updateAppWidget(id, views);
         }
     }
