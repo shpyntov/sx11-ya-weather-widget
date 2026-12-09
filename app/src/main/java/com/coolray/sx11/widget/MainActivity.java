@@ -97,10 +97,7 @@ public class MainActivity extends Activity {
         TextView weatherTitle = new TextView(this); weatherTitle.setText("Настройки погоды"); weatherTitle.setTextSize(22); root.addView(weatherTitle);
         SharedPreferences wp=Weather.prefs(this);
         CheckBox ya=new CheckBox(this); ya.setText("Использовать Яндекс Погоду (приоритет)"); ya.setChecked(Weather.enabled(wp)); root.addView(ya);
-        EditText key=new EditText(this); key.setSingleLine(true); key.setHint("API-ключ Яндекса"); key.setInputType(129); key.setText(wp.getString("key","")); LinearLayout keyRow=new LinearLayout(this); keyRow.setOrientation(LinearLayout.HORIZONTAL); root.addView(keyRow);
-        keyRow.addView(key,new LinearLayout.LayoutParams(0,LinearLayout.LayoutParams.WRAP_CONTENT,1));
-        Button getKey=new Button(this); getKey.setText("Получить API-ключ"); keyRow.addView(getKey);
-        getKey.setOnClickListener(view->{try{startActivity(new android.content.Intent(android.content.Intent.ACTION_VIEW,android.net.Uri.parse("https://yandex.ru/dev/weather/")));}catch(android.content.ActivityNotFoundException e){android.widget.Toast.makeText(this,"Откройте yandex.ru/dev/weather/ в браузере",android.widget.Toast.LENGTH_LONG).show();}});
+        EditText key=new EditText(this); key.setSingleLine(true); key.setHint("API-ключ Яндекса"); key.setInputType(129); key.setText(wp.getString("key","")); root.addView(key);
         CheckBox show=new CheckBox(this); show.setText("Показать ключ"); root.addView(show); show.setOnCheckedChangeListener((v,on)->key.setInputType(on?145:129));
         EditText city=new EditText(this); city.setSingleLine(true); city.setHint("Город (пусто — GPS)"); city.setText(wp.getString("city","")); root.addView(city);
         TextView intervalLabel=new TextView(this); intervalLabel.setText("Интервал обновления погоды"); root.addView(intervalLabel);
