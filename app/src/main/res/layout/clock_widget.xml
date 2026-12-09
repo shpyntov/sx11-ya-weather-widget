@@ -23,11 +23,14 @@
     <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"
         android:layout_weight="2" android:orientation="vertical" android:gravity="center"
         android:paddingLeft="8dp">
-        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+        <TextView android:id="@+id/weather_place" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textSize="12sp" android:textColor="#B9C8D8"/>
+        <TextView android:id="@+id/weather_temp" android:layout_width="wrap_content" android:layout_height="wrap_content"
             android:text="@string/no_temperature" android:textSize="48sp" android:textColor="#FFFFFF"/>
         <TextView android:id="@+id/weather_status" android:layout_width="match_parent"
             android:layout_height="wrap_content" android:gravity="center"
-            android:text="@string/weather_unavailable" android:textSize="18sp" android:textColor="#B9C8D8"/>
+            android:text="@string/weather_unavailable" android:textSize="16sp" android:textColor="#B9C8D8"/>
+        <TextView android:id="@+id/weather_feels" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textSize="12sp" android:textColor="#B9C8D8"/>
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Open-Meteo.com" android:textSize="10sp" android:textColor="#B9C8D8"/>
     </LinearLayout>
 </LinearLayout>
 </FrameLayout>
