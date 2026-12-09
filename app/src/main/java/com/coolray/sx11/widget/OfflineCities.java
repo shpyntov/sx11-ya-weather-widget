@@ -2,18 +2,46 @@ package com.coolray.sx11.widget;
 
 import android.content.Context;
 import android.location.Location;
+import java.io.*;
+import java.util.zip.GZIPInputStream;
 
-/** Small bundled seed dataset, approximate city centres, not administrative boundaries. */
+/** GeoNames populated places; nearest centre, not administrative boundaries. */
 final class OfflineCities {
-    private static final String[] NAMES={"Вязьма","Смоленск","Сафоново","Гагарин","Дорогобуж","Ярцево","Рославль","Десногорск","Сычёвка","Угра","Тёмкино","Холм-Жирковский","Москва","Можайск","Ржев","Тверь","Калуга","Обнинск","Брянск","Псков","Великие Луки","Санкт-Петербург","Великий Новгород","Орёл","Тула","Рязань","Владимир","Ярославль","Кострома","Иваново","Нижний Новгород","Воронеж","Курск","Белгород","Минск","Витебск","Орша","Могилёв"};
-    private static final double[][] POINTS={{55.21,34.30},{54.78,32.04},{55.11,33.24},{55.55,35.00},{54.92,33.30},{55.06,32.69},{53.95,32.86},{54.15,33.29},{55.83,34.28},{54.78,34.33},{55.11,35.00},{55.51,33.47},{55.75,37.62},{55.50,36.03},{56.26,34.33},{56.86,35.91},{54.51,36.26},{55.10,36.61},{53.25,34.37},{57.82,28.33},{56.34,30.55},{59.93,30.31},{58.52,31.27},{52.97,36.07},{54.19,37.62},{54.63,39.74},{56.13,40.41},{57.63,39.87},{57.77,40.93},{57.00,40.97},{56.33,44.00},{51.67,39.20},{51.73,36.19},{50.60,36.59},{53.90,27.56},{55.19,30.20},{54.51,30.43},{53.90,30.34}};
+    private static volatile Data data;
+    private static final class Data {
+        final int[] lat,lon,offset;
+        final byte[] names;
+        Data(int[] lat,int[] lon,int[] offset,byte[] names){this.lat=lat;this.lon=lon;this.offset=offset;this.names=names;}
+    }
+    private static synchronized Data load(Context c) throws IOException {
+        if(data!=null)return data;
+        DataInputStream in=new DataInputStream(new BufferedInputStream(new GZIPInputStream(c.getAssets().open("geonames.bin.gz"))));
+        try{
+            int n=in.readInt();
+            if(n<1000||n>2000000)throw new IOException("Invalid GeoNames count");
+            int[] lat=new int[n],lon=new int[n],offset=new int[n+1];
+            ByteArrayOutputStream names=new ByteArrayOutputStream();
+            for(int i=0;i<n;i++){
+                lat[i]=in.readInt();lon[i]=in.readInt();
+                byte[] b=new byte[in.readUnsignedShort()];in.readFully(b);
+                names.write(b);offset[i+1]=names.size();
+            }
+            data=new Data(lat,lon,offset,names.toByteArray());return data;
+        }finally{in.close();}
+    }
     static String nearest(Context c,double lat,double lon){
         if(Double.isNaN(lat)||Double.isNaN(lon)||Math.abs(lat)>90||Math.abs(lon)>180)return "";
-        float best=25000;String name="";float[] d=new float[1];
-        for(int i=0;i<NAMES.length;i++){
-            Location.distanceBetween(lat,lon,POINTS[i][0],POINTS[i][1],d);
-            if(d[0]<=best){best=d[0];name=NAMES[i];}
-        }
-        return name;
+        try{
+            Data a=load(c);
+            int low=(int)((lat-0.24)*100000),high=(int)((lat+0.24)*100000);
+            int l=0,r=a.lat.length;
+            while(l<r){int m=(l+r)>>>1;if(a.lat[m]<low)l=m+1;else r=m;}
+            float best=25000;int index=-1;float[] d=new float[1];
+            for(int i=l;i<a.lat.length&&a.lat[i]<=high;i++){
+                Location.distanceBetween(lat,lon,a.lat[i]/100000.0,a.lon[i]/100000.0,d);
+                if(d[0]<=best){best=d[0];index=i;}
+            }
+            return index<0?"":new String(a.names,a.offset[index],a.offset[index+1]-a.offset[index],"UTF-8");
+        }catch(IOException e){android.util.Log.e("OfflineCities","GeoNames asset unavailable",e);return "";}
     }
 }
