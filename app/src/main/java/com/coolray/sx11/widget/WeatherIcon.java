@@ -24,7 +24,9 @@ final class WeatherIcon {
         if(condition.contains("fog"))return "fog";
         return "";
     }
-    static Bitmap create(String kind) {
+    private static final java.util.Map<String,Bitmap> icons=new java.util.HashMap<>();
+    static synchronized Bitmap create(String kind){Bitmap b=icons.get(kind);if(b==null){b=draw(kind);icons.put(kind,b);}return b;}
+    private static Bitmap draw(String kind) {
         Bitmap b=Bitmap.createBitmap(96,96,Bitmap.Config.ARGB_8888);
         Canvas c=new Canvas(b); Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
         if(kind.equals("unavailable")){
