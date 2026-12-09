@@ -29,11 +29,11 @@ for country in ("RU", "BY"):
         raise RuntimeError("Unexpectedly small GeoNames dataset: " + country)
     print(country, count)
 rows.sort()
-with (OUT / "geonames.bin.gz").open("wb") as raw:
+with (OUT / "geonames.dat").open("wb") as raw:
     with gzip.GzipFile(fileobj=raw, mode="wb", mtime=0) as out:
         out.write(struct.pack(">i", len(rows)))
         for lat, lon, name in rows:
             out.write(struct.pack(">iiH", lat, lon, len(name)))
             out.write(name)
-print("Total:", len(rows), "compressed bytes:", (OUT / "geonames.bin.gz").stat().st_size)
+print("Total:", len(rows), "compressed bytes:", (OUT / "geonames.dat").stat().st_size)
 (OUT / "geonames-license.txt").write_text("GeoNames geographical database https://www.geonames.org/ — CC BY 4.0 https://creativecommons.org/licenses/by/4.0/ . Modified: populated places RU/BY, selected names and rounded coordinates.", encoding="utf-8")
