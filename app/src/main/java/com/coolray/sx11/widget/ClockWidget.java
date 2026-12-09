@@ -10,7 +10,9 @@ public class ClockWidget extends AppWidgetProvider {
     @Override
     public void onUpdate(Context context, AppWidgetManager manager, int[] ids) {
         for (int id : ids) {
-            manager.updateAppWidget(id, new RemoteViews(context.getPackageName(), R.layout.clock_widget));
+            RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.clock_widget);
+            views.setImageViewBitmap(R.id.glass_highlight, GlassHighlight.create());
+            manager.updateAppWidget(id, views);
         }
     }
 }
