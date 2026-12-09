@@ -36,8 +36,8 @@ final class Weather {
         Location best=null;
         java.util.List<String> providers=m.getProviders(true);
         for(String provider:providers){
-            Location l=m.getLastKnownLocation(provider);
-            if(l!=null&&(best==null||l.getTime()>best.getTime()))best=l;
+            try{Location l=m.getLastKnownLocation(provider);
+            if(l!=null&&(best==null||l.getTime()>best.getTime()))best=l;}catch(SecurityException ignored){}
         }
         if(best==null||System.currentTimeMillis()-best.getTime()>300000L){
             final java.util.concurrent.CountDownLatch latch=new java.util.concurrent.CountDownLatch(1);
@@ -52,14 +52,14 @@ final class Weather {
             try{
                 for(String provider:new String[]{LocationManager.GPS_PROVIDER,LocationManager.NETWORK_PROVIDER}){
                     if(!providers.contains(provider))continue;
-                    try{m.requestLocationUpdates(provider,0,0,listener,android.os.Looper.getMainLooper());registered=true;}catch(IllegalArgumentException ignored){}
+                    try{m.requestLocationUpdates(provider,0,0,listener,android.os.Looper.getMainLooper());registered=true;}catch(IllegalArgumentException|SecurityException ignored){}
                 }
                 if(registered)latch.await(45,java.util.concurrent.TimeUnit.SECONDS);
                 if(result.get()!=null)best=result.get();
-            }finally{m.removeUpdates(listener);}
+            }finally{if(registered)m.removeUpdates(listener);}
         }
         if(best!=null){
-            p.edit().putString("gps_lat",Double.toString(best.getLatitude())).putString("gps_lon",Double.toString(best.getLongitude())).putLong("gps_time",best.getTime()).putLong("gps_checked",System.currentTimeMillis()).apply();
+            p.edit().putString("gps_lat",Double.toString(best.getLatitude())).putString("gps_lon",Double.toString(best.getLongitude())).putLong("gps_time",best.getTime()).putLong("gps_checked",System.currentTimeMillis()-best.getTime()<300000L?System.currentTimeMillis():0L).apply();
             return best;
         }
         if(p.contains("gps_lat")&&p.contains("gps_lon")){
@@ -134,7 +134,8 @@ final class Weather {
             LocationManager m=(LocationManager)c.getSystemService(Context.LOCATION_SERVICE);
             Location best=null;
             for(String provider:m.getProviders(true)){Location l=m.getLastKnownLocation(provider);if(l!=null&&(best==null||l.getTime()>best.getTime()))best=l;}
-            if(best==null)return true;
+            if(best==null&&prefs(c).contains("gps_lat")){best=new Location("saved");best.setLatitude(Double.parseDouble(prefs(c).getString("gps_lat","")));best.setLongitude(Double.parseDouble(prefs(c).getString("gps_lon","")));}
+            if(best==null)return false;
             float[] distance=new float[1];
             Location.distanceBetween(best.getLatitude(),best.getLongitude(),Double.parseDouble(a.getString("lat","NaN")),Double.parseDouble(a.getString("lon","NaN")),distance);
             return distance[0]<=25000;
@@ -161,7 +162,7 @@ final class Weather {
                     else retained.put(Long.parseLong(item.getKey()),item.getKey());
                 }catch(Exception e){edit.remove(item.getKey());}
             }
-            while(retained.size()>=50)edit.remove(retained.pollFirstEntry().getValue());
+            while(retained.size()>=50)edit.remove(retained.remove(retained.firstKey()));
             edit.putString(key,entry.toString()).apply();
         }catch(Exception ignored){}
     }
