@@ -13,7 +13,7 @@ final class Weather {
     }
     static JSONObject get(String url, String key) throws Exception {
         javax.net.ssl.HttpsURLConnection h=(javax.net.ssl.HttpsURLConnection)new URL(url).openConnection();
-        if(url.contains("nominatim.openstreetmap.org")) h.setRequestProperty("User-Agent","SX11WeatherWidget/0.5.4 (https://github.com/shpyntov/sx11-ya-weather-widget)");
+        if(url.contains("nominatim.openstreetmap.org")) h.setRequestProperty("User-Agent","SX11WeatherWidget/0.5.6 (https://github.com/shpyntov/sx11-ya-weather-widget)");
         if(key!=null) h.setRequestProperty("X-Yandex-Weather-Key",key);
         h.setInstanceFollowRedirects(false);
         int timeout=url.contains("reverse-geocode")||url.contains("nominatim.openstreetmap.org")?20000:12000;
@@ -79,18 +79,25 @@ final class Weather {
         try{float[] d=new float[1];Location.distanceBetween(lat,lon,Double.parseDouble(a),Double.parseDouble(b),d);return d[0]<=3000;}catch(Exception e){return false;}
     }
     static String cachedName(Context c,double lat,double lon){
+        if(Double.isNaN(lat)||Double.isNaN(lon)||Math.abs(lat)>90||Math.abs(lon)>180)return "";
+        String name="";float best=3000;long newest=0;
+        for(java.util.Map.Entry<String,?> entry:c.getSharedPreferences("city_names",0).getAll().entrySet())try{
+            JSONObject j=new JSONObject((String)entry.getValue());
+            String n=place(j.getString("name")).trim();
+            float[] d=new float[1];Location.distanceBetween(lat,lon,j.getDouble("lat"),j.getDouble("lon"),d);
+            long time=Long.parseLong(entry.getKey());
+            if(!n.isEmpty()&&(d[0]<best||(d[0]==best&&time>newest))){best=d[0];newest=time;name=n;}
+        }catch(Exception ignored){}
+        if(!name.isEmpty())return name;
         SharedPreferences p=prefs(c);
-        if(near(lat,lon,p.getString("name_lat","NaN"),p.getString("name_lon","NaN"))&&!p.getString("gps_name","").isEmpty())return p.getString("gps_name","");
-        for(Object value:c.getSharedPreferences("city_names",0).getAll().values())try{
-            JSONObject j=new JSONObject((String)value);
-            if(near(lat,lon,j.getString("lat"),j.getString("lon")))return j.getString("name");
-        }catch(Exception ignored){}
-        for(Object value:c.getSharedPreferences("weather_locations",0).getAll().values())try{
-            JSONObject j=new JSONObject((String)value);
-            String n=place(j.optString("place",""));
-            if(!n.isEmpty()&&near(lat,lon,j.optString("lat"),j.optString("lon")))return n;
-        }catch(Exception ignored){}
+        if(near(lat,lon,p.getString("name_lat","NaN"),p.getString("name_lon","NaN")))return place(p.getString("gps_name",""));
         return "";
+    }
+    static String currentName(Context c){
+        SharedPreferences p=prefs(c);
+        String city=p.getString("city","");
+        if(!city.isEmpty())return city;
+        try{return cachedName(c,Double.parseDouble(p.getString("gps_lat","NaN")),Double.parseDouble(p.getString("gps_lon","NaN")));}catch(Exception e){return "";}
     }
     static void resolveName(Context c,double lat,double lon){
         SharedPreferences p=prefs(c);
@@ -134,7 +141,7 @@ final class Weather {
                 SharedPreferences cities=c.getSharedPreferences("city_names",0);
                 SharedPreferences.Editor edit=cities.edit();
                 java.util.TreeSet<String> keys=new java.util.TreeSet<String>(cities.getAll().keySet());
-                for(String k:keys)try{JSONObject old=new JSONObject(cities.getString(k,""));if(near(lat,lon,old.getString("lat"),old.getString("lon")))edit.remove(k);}catch(Exception ignored){}
+                for(java.util.Iterator<String> it=keys.iterator();it.hasNext();){String k=it.next();try{JSONObject old=new JSONObject(cities.getString(k,""));if(!near(lat,lon,old.getString("lat"),old.getString("lon")))continue;}catch(Exception ignored){}edit.remove(k);it.remove();}
                 while(keys.size()>=200){edit.remove(keys.first());keys.remove(keys.first());}
                 edit.putString(Long.toString(System.currentTimeMillis()),new JSONObject().put("lat",Double.toString(lat)).put("lon",Double.toString(lon)).put("name",name).toString()).apply();
                 for(String id:new String[]{"weather_yandex","weather_open"}){
@@ -147,7 +154,7 @@ final class Weather {
     }
     static String diagnostics(Context c){
         SharedPreferences p=prefs(c);
-        return "Координаты: "+p.getString("gps_lat","—")+", "+p.getString("gps_lon","—")+"\nГород: "+p.getString("gps_name","—")+"\nГеокодирование: "+p.getString("name_status","Не выполнялось")+"\n"+p.getString("name_report","");
+        return "Координаты: "+p.getString("gps_lat","—")+", "+p.getString("gps_lon","—")+"\nГород: "+(currentName(c).isEmpty()?"—":currentName(c))+"\nГеокодирование: "+p.getString("name_status","Не выполнялось")+"\n"+p.getString("name_report","");
     }
     static String place(String name){return "GPS".equals(name)?"":name;}
     static synchronized void fetch(Context c, boolean force, boolean ya) throws Exception {
@@ -269,7 +276,7 @@ final class Weather {
             JSONObject h=new JSONObject(entry.getString("hourly"));
             for(int i=0;i<t.length();i++){long start=t.getLong(i)*1000L;if(now>=start&&now<start+3600000L){
                 int code=h.getJSONArray("weather_code").getInt(i);
-                result=new String[]{Math.round(h.getJSONArray("temperature_2m").getDouble(i))+"°",query.isEmpty()?place(entry.optString("place","")):query,description(code),"Ощущается "+Math.round(h.getJSONArray("apparent_temperature").getDouble(i))+"°",WeatherIcon.open(code,h.getJSONArray("is_day").getInt(i)==1)};
+                result=new String[]{Math.round(h.getJSONArray("temperature_2m").getDouble(i))+"°",query.isEmpty()?currentName(c):query,description(code),"Ощущается "+Math.round(h.getJSONArray("apparent_temperature").getDouble(i))+"°",WeatherIcon.open(code,h.getJSONArray("is_day").getInt(i)==1)};
                 nearest=d[0];break;
             }}
         }catch(Exception ignored){}
@@ -282,13 +289,13 @@ final class Weather {
             if(a==y&&!enabled(p))continue;
             long age=now-a.getLong("updated",0);
             if(matches(c,a,query)&&a.contains("temp")&&!a.contains("error")&&age>=0&&age<interval(p,a==y)*60000L)
-                return new String[]{a.getString("temp","—°"),query.isEmpty()?cachedName(c,Double.parseDouble(a.getString("lat","NaN")),Double.parseDouble(a.getString("lon","NaN"))):place(a.getString("place",query)),a.getString("desc",""),a.getString("feels",""),a.getString("icon","")};
+                return new String[]{a.getString("temp","—°"),query.isEmpty()?currentName(c):place(a.getString("place",query)),a.getString("desc",""),a.getString("feels",""),a.getString("icon","")};
         }
         if(matches(c,o,query))try{
             JSONObject h=new JSONObject(o.getString("hourly","")); JSONArray t=h.getJSONArray("time");
             for(int i=0;i<t.length();i++){long start=t.getLong(i)*1000L;if(now>=start&&now<start+3600000L){
                 int code=h.getJSONArray("weather_code").getInt(i);
-                return new String[]{Math.round(h.getJSONArray("temperature_2m").getDouble(i))+"°",query.isEmpty()?cachedName(c,Double.parseDouble(o.getString("lat","NaN")),Double.parseDouble(o.getString("lon","NaN"))):place(o.getString("place",query)),description(code),"Ощущается "+Math.round(h.getJSONArray("apparent_temperature").getDouble(i))+"°",WeatherIcon.open(code,h.getJSONArray("is_day").getInt(i)==1)};
+                return new String[]{Math.round(h.getJSONArray("temperature_2m").getDouble(i))+"°",query.isEmpty()?currentName(c):place(o.getString("place",query)),description(code),"Ощущается "+Math.round(h.getJSONArray("apparent_temperature").getDouble(i))+"°",WeatherIcon.open(code,h.getJSONArray("is_day").getInt(i)==1)};
             }}
         }catch(Exception ignored){}
         String[] backup=archived(c,query,now);
