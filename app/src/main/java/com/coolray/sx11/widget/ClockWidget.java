@@ -23,6 +23,9 @@ public class ClockWidget extends AppWidgetProvider {
             views.setImageViewBitmap(R.id.glass_highlight, bitmap);
             android.content.SharedPreferences p = Weather.prefs(context);
             views.setTextViewText(R.id.weather_source,p.getString("source","Open-Meteo.com"));
+            String icon=p.getString("icon","");
+            views.setViewVisibility(R.id.weather_icon,p.contains("temp")&&!icon.isEmpty()?android.view.View.VISIBLE:android.view.View.GONE);
+            views.setImageViewBitmap(R.id.weather_icon,WeatherIcon.create(icon));
             views.setTextViewText(R.id.weather_temp,p.getString("temp","—°"));
             views.setTextViewText(R.id.weather_place,p.getString("place",""));
             views.setTextViewText(R.id.weather_status,p.getString("desc",p.getString("error","Укажите город")));
