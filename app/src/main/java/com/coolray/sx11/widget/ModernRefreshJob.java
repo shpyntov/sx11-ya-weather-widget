@@ -1,0 +1,11 @@
+package com.coolray.sx11.widget;
+import android.app.job.*;
+import android.content.*;
+public class ModernRefreshJob extends JobService {
+    static void schedule(Context c){
+        JobScheduler scheduler=(JobScheduler)c.getSystemService(Context.JOB_SCHEDULER_SERVICE);
+        if(scheduler!=null)scheduler.schedule(new JobInfo.Builder(581,new ComponentName(c,ModernRefreshJob.class)).setMinimumLatency(1000).setOverrideDeadline(60000).build());
+    }
+    public boolean onStartJob(JobParameters p){Weather.request(this,false,()->jobFinished(p,false));return true;}
+    public boolean onStopJob(JobParameters p){return true;}
+}
