@@ -75,9 +75,9 @@ final class Weather {
     }
     static final int[] INTERVALS={120,180,360,720,1440};
     static int interval(SharedPreferences p,boolean ya){
-        int n=p.getInt("interval",120);
+        int n=p.getInt("interval",360);
         for(int v:INTERVALS)if(v==n)return v;
-        return 120;
+        return 360;
     }
     static boolean enabled(SharedPreferences p){return p.getBoolean("ya_enabled",!p.getString("key","").isEmpty());}
     static String description(int code){return code==0?"Ясно":code<=2?"Переменная облачность":code==3?"Пасмурно":code<=48?"Туман":code<=57?"Морось":code<=67?"Дождь":code<=77?"Снег":code<=82?"Ливень":code<=86?"Снегопад":"Гроза";}
