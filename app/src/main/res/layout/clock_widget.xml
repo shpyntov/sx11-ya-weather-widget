@@ -33,7 +33,6 @@
             android:layout_height="wrap_content" android:gravity="center"
             android:text="@string/weather_unavailable" android:textSize="16sp" android:textColor="#B9C8D8"/>
         <TextView android:id="@+id/weather_feels" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textSize="12sp" android:textColor="#B9C8D8"/>
-        <TextView android:id="@+id/weather_source" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Open-Meteo.com" android:textSize="10sp" android:textColor="#B9C8D8"/>
     </LinearLayout>
 </LinearLayout>
 </FrameLayout>
