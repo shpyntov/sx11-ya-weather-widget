@@ -97,12 +97,12 @@ public class MainActivity extends Activity {
         EditText city=new EditText(this); city.setSingleLine(true); city.setHint("Город (пусто — GPS)"); city.setText(wp.getString("city","")); root.addView(city);
         TextView openLabel=new TextView(this); openLabel.setText("Open-Meteo: интервал обновления"); root.addView(openLabel);
         Spinner openInterval=new Spinner(this); root.addView(openInterval);
-        openInterval.setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,new String[]{"30 минут","60 минут","120 минут"}));
-        int oi=wp.getInt("open_interval",30); openInterval.setSelection(oi==120?2:oi==60?1:0);
+        openInterval.setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,new String[]{"2 часа","3 часа","4 часа","5 часов","6 часов","12 часов","24 часа"}));
+        for(int i=0;i<Weather.INTERVALS.length;i++)if(Weather.INTERVALS[i]==Weather.interval(wp,false))openInterval.setSelection(i);
         TextView yaLabel=new TextView(this); yaLabel.setText("Яндекс: интервал обновления"); root.addView(yaLabel);
         Spinner yaInterval=new Spinner(this); root.addView(yaInterval);
-        yaInterval.setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,new String[]{"60 минут","120 минут"}));
-        yaInterval.setSelection(wp.getInt("ya_interval",60)==120?1:0);
+        yaInterval.setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,new String[]{"2 часа","3 часа","4 часа","5 часов","6 часов","12 часов","24 часа"}));
+        for(int i=0;i<Weather.INTERVALS.length;i++)if(Weather.INTERVALS[i]==Weather.interval(wp,true))yaInterval.setSelection(i);
         TextView attribution=new TextView(this); attribution.setText("Источники данных: Open-Meteo.com / Яндекс Погода"); root.addView(attribution);
         TextView status=new TextView(this); root.addView(status);
         Button weatherSave=new Button(this); weatherSave.setText("Сохранить и проверить подключение"); root.addView(weatherSave);
@@ -112,7 +112,7 @@ public class MainActivity extends Activity {
             if(y&&k.isEmpty()){key.setError("Введите ключ");return;}
             if(!name.equals(wp.getString("city",""))){getSharedPreferences("weather_open",0).edit().clear().apply();getSharedPreferences("weather_yandex",0).edit().clear().apply();}
             else if(!k.equals(wp.getString("key","")))getSharedPreferences("weather_yandex",0).edit().clear().apply();
-            wp.edit().putBoolean("ya_enabled",y).putString("key",k).putString("city",name).putInt("open_interval",new int[]{30,60,120}[openInterval.getSelectedItemPosition()]).putInt("ya_interval",new int[]{60,120}[yaInterval.getSelectedItemPosition()]).apply();
+            wp.edit().putBoolean("ya_enabled",y).putString("key",k).putString("city",name).putInt("open_interval",Weather.INTERVALS[openInterval.getSelectedItemPosition()]).putInt("ya_interval",Weather.INTERVALS[yaInterval.getSelectedItemPosition()]).apply();
             ClockWidget.refresh(this);
             weatherSave.setEnabled(false); status.setText("Проверяем подключение…");
             Weather.request(this,true,()->{weatherSave.setEnabled(true);status.setText("Open-Meteo: "+getSharedPreferences("weather_open",0).getString("error","OK")+"\nЯндекс: "+(y?getSharedPreferences("weather_yandex",0).getString("error","OK"):"выключен"));});
