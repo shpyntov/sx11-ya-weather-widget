@@ -25,6 +25,13 @@ final class Weather {
     }
     static Location locate(Context c) throws Exception {
         SharedPreferences p=prefs(c);
+        long age=System.currentTimeMillis()-p.getLong("gps_checked",0);
+        if(age>=0&&age<interval(p,false)*60000L&&p.contains("gps_lat")&&p.contains("gps_lon")){
+            Location saved=new Location("saved");
+            saved.setLatitude(Double.parseDouble(p.getString("gps_lat","0")));
+            saved.setLongitude(Double.parseDouble(p.getString("gps_lon","0")));
+            saved.setTime(p.getLong("gps_time",0));return saved;
+        }
         LocationManager m=(LocationManager)c.getSystemService(Context.LOCATION_SERVICE);
         Location best=null;
         java.util.List<String> providers=m.getProviders(true);
@@ -52,7 +59,7 @@ final class Weather {
             }finally{m.removeUpdates(listener);}
         }
         if(best!=null){
-            p.edit().putString("gps_lat",Double.toString(best.getLatitude())).putString("gps_lon",Double.toString(best.getLongitude())).putLong("gps_time",best.getTime()).apply();
+            p.edit().putString("gps_lat",Double.toString(best.getLatitude())).putString("gps_lon",Double.toString(best.getLongitude())).putLong("gps_time",best.getTime()).putLong("gps_checked",System.currentTimeMillis()).apply();
             return best;
         }
         if(p.contains("gps_lat")&&p.contains("gps_lon")){
@@ -112,9 +119,9 @@ final class Weather {
     }
     static final int[] INTERVALS={120,180,360,720,1440};
     static int interval(SharedPreferences p,boolean ya){
-        int n=p.getInt("interval",360);
+        int n=p.getInt("interval",180);
         for(int v:INTERVALS)if(v==n)return v;
-        return 360;
+        return 180;
     }
     static boolean enabled(SharedPreferences p){return p.getBoolean("ya_enabled",!p.getString("key","").isEmpty());}
     static String description(int code){return code==0?"Ясно":code<=2?"Переменная облачность":code==3?"Пасмурно":code<=48?"Туман":code<=57?"Морось":code<=67?"Дождь":code<=77?"Снег":code<=82?"Ливень":code<=86?"Снегопад":"Гроза";}
