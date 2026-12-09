@@ -9,6 +9,11 @@ import android.widget.*;
 
 public class MainActivity extends Activity {
     private int color, opacity, shine;
+    private Button pendingLocationSave;
+    @Override public void onRequestPermissionsResult(int requestCode,String[] permissions,int[] results){
+        super.onRequestPermissionsResult(requestCode,permissions,results);
+        if(requestCode==71&&pendingLocationSave!=null){Button b=pendingLocationSave;pendingLocationSave=null;if(checkSelfPermission(android.Manifest.permission.ACCESS_COARSE_LOCATION)==android.content.pm.PackageManager.PERMISSION_GRANTED)b.performClick();else Toast.makeText(this,"Разрешите геолокацию или укажите город",Toast.LENGTH_LONG).show();}
+    }
     private ImageView preview;
     private CheckBox frame;
     private SeekBar frameBrightness, frameWidth, frameCorner;
@@ -105,6 +110,7 @@ public class MainActivity extends Activity {
         weatherSave.setOnClickListener(v->{
             boolean y=ya.isChecked();
             String k=key.getText().toString().trim(), name=city.getText().toString().trim();
+            if(name.isEmpty()&&android.os.Build.VERSION.SDK_INT>=23&&checkSelfPermission(android.Manifest.permission.ACCESS_COARSE_LOCATION)!=android.content.pm.PackageManager.PERMISSION_GRANTED){pendingLocationSave=weatherSave;requestPermissions(new String[]{android.Manifest.permission.ACCESS_FINE_LOCATION,android.Manifest.permission.ACCESS_COARSE_LOCATION},71);return;}
             if(y&&k.isEmpty()){key.setError("Введите ключ");return;}
             if(!name.equals(wp.getString("city",""))){getSharedPreferences("weather_open",0).edit().clear().apply();getSharedPreferences("weather_yandex",0).edit().clear().apply();}
             else if(!k.equals(wp.getString("key","")))getSharedPreferences("weather_yandex",0).edit().clear().apply();
