@@ -27,6 +27,11 @@ final class WeatherIcon {
     static Bitmap create(String kind) {
         Bitmap b=Bitmap.createBitmap(96,96,Bitmap.Config.ARGB_8888);
         Canvas c=new Canvas(b); Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
+        if(kind.equals("unavailable")){
+            p.setColor(0xff8595a5); p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(4); p.setStrokeJoin(Paint.Join.ROUND);
+            Path cloud=new Path(); cloud.moveTo(25,70); cloud.cubicTo(5,70,5,43,24,41); cloud.cubicTo(21,13,65,10,69,39); cloud.cubicTo(92,35,98,70,75,70); cloud.close(); c.drawPath(cloud,p);
+            p.setStyle(Paint.Style.FILL); for(int x=36;x<=60;x+=12)c.drawCircle(x,53,2.5f,p); return b;
+        }
         if(kind.isEmpty())return b;
         boolean partial=kind.startsWith("partly"), night=kind.equals("moon")||kind.equals("partly-night");
         if(kind.equals("sun")||night||partial){
