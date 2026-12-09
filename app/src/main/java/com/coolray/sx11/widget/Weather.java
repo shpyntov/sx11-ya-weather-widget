@@ -13,7 +13,7 @@ final class Weather {
     }
     static JSONObject get(String url, String key) throws Exception {
         javax.net.ssl.HttpsURLConnection h=(javax.net.ssl.HttpsURLConnection)new URL(url).openConnection();
-        if(url.contains("nominatim.openstreetmap.org")) h.setRequestProperty("User-Agent","SX11WeatherWidget/0.5.7 (https://github.com/shpyntov/sx11-ya-weather-widget)");
+        if(url.contains("nominatim.openstreetmap.org")) h.setRequestProperty("User-Agent","SX11WeatherWidget/0.5.8 (https://github.com/shpyntov/sx11-ya-weather-widget)");
         if(key!=null) h.setRequestProperty("X-Yandex-Weather-Key",key);
         h.setInstanceFollowRedirects(false);
         int timeout=url.contains("reverse-geocode")||url.contains("nominatim.openstreetmap.org")?20000:12000;
@@ -28,7 +28,7 @@ final class Weather {
     static Location locate(Context c) throws Exception {
         SharedPreferences p=prefs(c);
         long age=System.currentTimeMillis()-p.getLong("gps_checked",0);
-        if(age>=0&&age<interval(p,false)*60000L&&p.contains("gps_lat")&&p.contains("gps_lon")){
+        if(age>=0&&age<300000L&&p.contains("gps_lat")&&p.contains("gps_lon")){
             Location saved=new Location("saved");
             saved.setLatitude(Double.parseDouble(p.getString("gps_lat","0")));
             saved.setLongitude(Double.parseDouble(p.getString("gps_lon","0")));
@@ -60,15 +60,9 @@ final class Weather {
                 if(result.get()!=null)best=result.get();
             }finally{if(registered)m.removeUpdates(listener);}
         }
-        if(best!=null){
+        if(best!=null&&System.currentTimeMillis()-best.getTime()>=0&&System.currentTimeMillis()-best.getTime()<300000L){
             p.edit().putString("gps_lat",Double.toString(best.getLatitude())).putString("gps_lon",Double.toString(best.getLongitude())).putLong("gps_time",best.getTime()).putLong("gps_checked",System.currentTimeMillis()-best.getTime()<300000L?System.currentTimeMillis():0L).apply();
             return best;
-        }
-        if(p.contains("gps_lat")&&p.contains("gps_lon")){
-            Location saved=new Location("saved");
-            saved.setLatitude(Double.parseDouble(p.getString("gps_lat","0")));
-            saved.setLongitude(Double.parseDouble(p.getString("gps_lon","0")));
-            saved.setTime(p.getLong("gps_time",0));return saved;
         }
         throw new IOException("Нет координат. Проверьте GPS и разрешение геолокации");
     }
@@ -158,7 +152,7 @@ final class Weather {
         return "Координаты: "+p.getString("gps_lat","—")+", "+p.getString("gps_lon","—")+"\nГород: "+(currentName(c).isEmpty()?"—":currentName(c))+"\nГеокодирование: "+p.getString("name_status","Не выполнялось")+"\n"+p.getString("name_report","");
     }
     static String place(String name){return "GPS".equals(name)?"":name;}
-    static synchronized void fetch(Context c, boolean force, boolean ya, Location fix) throws Exception {
+    static void fetch(Context c, boolean force, boolean ya, Location fix) throws Exception {
         SharedPreferences p=prefs(c);
         SharedPreferences cache=c.getSharedPreferences(ya?"weather_yandex":"weather_open",0);
         String query=p.getString("city","");
@@ -203,7 +197,7 @@ final class Weather {
         if(!query.equals(p.getString("city","")))return;
         JSONObject hourly=j.getJSONObject("hourly"); j=j.getJSONObject("current");
         int code=j.getInt("weather_code");
-        String desc=code==0?"Ясно":code<=2?"Переменная облачность":code==3?"Пасмурно":code<=48?"Туман":code<=57?"Морось":code<=67?"Дождь":code<=77?"Снег":code<=82?"Ливень":code<=86?"Снегопад":"Гроза";
+        String desc=description(code);
         cache.edit().putString("query",query).putString("lat",Double.toString(lat)).putString("lon",Double.toString(lon)).putString("hourly",hourly.toString()).putString("temp",Math.round(j.getDouble("temperature_2m"))+"°").putString("desc",desc).putString("place",query.isEmpty()?cachedName(c,lat,lon):city).putString("feels","Ощущается "+Math.round(j.getDouble("apparent_temperature"))+"°").putString("icon",WeatherIcon.open(code,j.optInt("is_day",1)==1)).putString("source","Open-Meteo.com").putLong("updated",System.currentTimeMillis()).remove("error").apply();
         archive(c,cache);
     }
@@ -219,10 +213,11 @@ final class Weather {
         if(!query.equals(a.getString("query",null)))return false;
         if(!query.isEmpty())return true;
         try{
-            LocationManager m=(LocationManager)c.getSystemService(Context.LOCATION_SERVICE);
-            Location best=null;
-            for(String provider:m.getProviders(true)){Location l=m.getLastKnownLocation(provider);if(l!=null&&(best==null||l.getTime()>best.getTime()))best=l;}
-            if(best==null&&prefs(c).contains("gps_lat")){best=new Location("saved");best.setLatitude(Double.parseDouble(prefs(c).getString("gps_lat","")));best.setLongitude(Double.parseDouble(prefs(c).getString("gps_lon","")));}
+            SharedPreferences p=prefs(c);
+            if(!p.contains("gps_lat"))return false;
+            Location best=new Location("saved");
+            best.setLatitude(Double.parseDouble(p.getString("gps_lat","")));
+            best.setLongitude(Double.parseDouble(p.getString("gps_lon","")));
             if(best==null)return false;
             float[] distance=new float[1];
             Location.distanceBetween(best.getLatitude(),best.getLongitude(),Double.parseDouble(a.getString("lat","NaN")),Double.parseDouble(a.getString("lon","NaN")),distance);
@@ -285,7 +280,9 @@ final class Weather {
     }
     static String[] display(Context c){
         String[] snapshot=cycleDisplay;
-        return cycling&&snapshot!=null?snapshot.clone():displayLive(c);
+        if(cycling&&snapshot!=null)return snapshot.clone();
+        if(prefs(c).getBoolean("cycle_pending",false)){String[] saved=WeatherSnapshot.load(c);if(saved!=null)return saved;}
+        return displayLive(c);
     }
     private static String[] displayLive(Context c){
         SharedPreferences p=prefs(c); long now=System.currentTimeMillis(); String query=p.getString("city","");
@@ -293,7 +290,7 @@ final class Weather {
         for(SharedPreferences a:new SharedPreferences[]{y,o}){
             if(a==y&&!enabled(p))continue;
             long age=now-a.getLong("updated",0);
-            if(matches(c,a,query)&&a.contains("temp")&&!a.contains("error")&&age>=0&&age<interval(p,a==y)*60000L)
+            if(matches(c,a,query)&&a.contains("temp")&&age>=0&&age<interval(p,a==y)*60000L)
                 return new String[]{a.getString("temp","—°"),query.isEmpty()?cachedName(c,Double.parseDouble(a.getString("lat","NaN")),Double.parseDouble(a.getString("lon","NaN"))):place(a.getString("place",query)),a.getString("desc",""),a.getString("feels",""),a.getString("icon","")};
         }
         if(matches(c,o,query))try{
@@ -310,6 +307,7 @@ final class Weather {
         return new String[]{"—°",label,"","","unavailable"};
     }
     static void request(Context c, boolean force){request(c,force,null);}
+    static final java.util.concurrent.ExecutorService network=java.util.concurrent.Executors.newFixedThreadPool(3);
     static final java.util.concurrent.ExecutorService worker=java.util.concurrent.Executors.newSingleThreadExecutor();
     static final java.util.concurrent.atomic.AtomicBoolean queued=new java.util.concurrent.atomic.AtomicBoolean();
     static void request(Context c, boolean force,Runnable done){
@@ -323,22 +321,30 @@ final class Weather {
                 SharedPreferences config=prefs(app);
                 long now=System.currentTimeMillis(), last=config.getLong("cycle_attempt",0);
                 String query=config.getString("city","");
-                if(!force&&query.equals(config.getString("cycle_query",null))&&now>=last&&now-last<interval(config,false)*60000L)return;
-                cycleDisplay=displayLive(app);cycling=true;
-                config.edit().putLong("cycle_attempt",now).putString("cycle_query",query).apply();
+                if(!force&&query.equals(config.getString("cycle_query",null))&&now>=last&&now-last<RefreshPolicy.delayMillis(interval(config,false),config.getBoolean("cycle_failed",false)))return;
+                cycleDisplay=display(app);WeatherSnapshot.save(app,cycleDisplay);cycling=true;
+                config.edit().putLong("cycle_attempt",now).putString("cycle_query",query).putBoolean("cycle_pending",true).commit();
                 Location fix=null;
                 if(query.isEmpty()){
                     try{fix=locate(app);}catch(Exception ignored){}
-                    if(online&&fix!=null)resolveName(app,fix.getLatitude(),fix.getLongitude());
+                    
                 }
                 if(!query.equals(config.getString("city","")))return;
+                final Location position=fix;
+                java.util.List<java.util.concurrent.Future<?>> jobs=new java.util.ArrayList<>();
+                if(online&&position!=null)jobs.add(network.submit(()->resolveName(app,position.getLatitude(),position.getLongitude())));
                 for(boolean ya:new boolean[]{true,false}){
                     if(ya&&!enabled(config))continue;
                     SharedPreferences cache=app.getSharedPreferences(ya?"weather_yandex":"weather_open",0);
                     if(!online){cache.edit().putString("error","Нет подключения к интернету").apply();continue;}
-                    try{fetch(app,true,ya,fix);}catch(Exception e){cache.edit().putString("error",e.getMessage()==null?"Ошибка сети":e.getMessage()).apply();}
+                    // Manual geocoding is serialized to share one resolved position.
+                    Runnable task=()->{try{fetch(app,true,ya,position);}catch(Exception e){cache.edit().putString("error",e.getMessage()==null?"Ошибка сети":e.getMessage()).apply();}};
+                    if(query.isEmpty())jobs.add(network.submit(task));else task.run();
                 }
-                if(!online)config.edit().remove("cycle_attempt").apply();
+                for(java.util.concurrent.Future<?> job:jobs)try{job.get();}catch(Exception ignored){}
+                boolean failed=!online||(query.isEmpty()&&position==null)||app.getSharedPreferences("weather_open",0).contains("error")||(enabled(config)&&app.getSharedPreferences("weather_yandex",0).contains("error"));
+                WeatherSnapshot.save(app,displayLive(app));
+                config.edit().putBoolean("cycle_failed",failed).putBoolean("cycle_pending",false).commit();
             }finally{
                 cycling=false;cycleDisplay=null;
                 if(!force)queued.set(false);
