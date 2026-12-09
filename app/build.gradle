@@ -6,11 +6,18 @@ android {
         applicationId 'com.coolray.sx11.widget'
         minSdk 18
         targetSdk 32
-        versionCode 9
-        versionName '0.4.1'
+        versionCode 10
+        versionName '0.4.2'
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_1_8
         targetCompatibility JavaVersion.VERSION_1_8
     }
 }
+
+// Decode the checked-in PNG for legacy launcher support.
+def iconRes = file("$buildDir/generated/launcherRes")
+def iconPng = new File(iconRes, "drawable-xhdpi/ic_launcher.png")
+iconPng.parentFile.mkdirs()
+iconPng.bytes = java.util.Base64.getMimeDecoder().decode(file("icon.png.base64").text)
+android.sourceSets.main.res.srcDir(iconRes)
