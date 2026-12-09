@@ -24,6 +24,11 @@ jobs:
         uses: android-actions/setup-android@v3
         with:
           packages: "platform-tools platforms;android-34 build-tools;34.0.0"
+      - name: Test refresh policy
+        run: |
+          mkdir -p /tmp/sx11-tests
+          javac -d /tmp/sx11-tests app/src/main/java/com/coolray/sx11/widget/RefreshPolicy.java tests/RefreshPolicyTest.java
+          java -cp /tmp/sx11-tests com.coolray.sx11.widget.RefreshPolicyTest
       - name: Build debug APK
         run: gradle --no-daemon :app:assembleDebug
       - name: Verify lightweight APK
