@@ -9,6 +9,7 @@ import android.widget.RemoteViews;
 public class ClockWidget extends AppWidgetProvider {
     @Override public void onUpdate(Context context, AppWidgetManager manager, int[] ids) {
         update(context, manager, ids);
+        Weather.request(context, false);
     }
     static void refresh(Context context) {
         AppWidgetManager manager = AppWidgetManager.getInstance(context);
@@ -20,6 +21,11 @@ public class ClockWidget extends AppWidgetProvider {
         for (int id : ids) {
             RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.clock_widget);
             views.setImageViewBitmap(R.id.glass_highlight, bitmap);
+            android.content.SharedPreferences p = Weather.prefs(context);
+            views.setTextViewText(R.id.weather_temp,p.getString("temp","—°"));
+            views.setTextViewText(R.id.weather_place,p.getString("place",""));
+            views.setTextViewText(R.id.weather_status,p.getString("desc",p.getString("error","Укажите город")));
+            views.setTextViewText(R.id.weather_feels,p.getString("feels","")+(p.contains("error")&&p.contains("temp")?" • кеш":""));
             manager.updateAppWidget(id, views);
         }
     }
