@@ -300,8 +300,8 @@ final class Weather {
                     jobs.add(network.submit(task));
                 }
                 for(java.util.concurrent.Future<?> job:jobs)try{job.get();}catch(Exception ignored){}
-                if(!sameConfig(config,query,cycleKey,cycleYa))return;
-                boolean failed=!online||(query.isEmpty()&&position==null)||app.getSharedPreferences("weather_open",0).contains("error")||(enabled(config)&&app.getSharedPreferences("weather_yandex",0).contains("error"));
+                if(!sameConfig(config,query,cycleKey,cycleYa)){config.edit().remove("cycle_attempt").putBoolean("cycle_pending",false).commit();return;}
+                boolean failed=!online||(query.isEmpty()&&position==null)||(query.isEmpty()&&!config.getString("name_status","").endsWith(": OK"))||app.getSharedPreferences("weather_open",0).contains("error")||(enabled(config)&&app.getSharedPreferences("weather_yandex",0).contains("error"));
                 WeatherSnapshot.save(app,displayLive(app));
                 config.edit().putBoolean("cycle_failed",failed).putBoolean("cycle_pending",false).commit();
             }finally{
