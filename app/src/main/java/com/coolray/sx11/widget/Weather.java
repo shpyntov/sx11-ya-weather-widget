@@ -80,13 +80,17 @@ final class Weather {
     }
     static String cachedName(Context c,double lat,double lon){
         SharedPreferences p=prefs(c);
-        if(near(lat,lon,p.getString("name_lat","NaN"),p.getString("name_lon","NaN")))return p.getString("gps_name","");
+        if(near(lat,lon,p.getString("name_lat","NaN"),p.getString("name_lon","NaN"))&&!p.getString("gps_name","").isEmpty())return p.getString("gps_name","");
+        for(Object value:c.getSharedPreferences("city_names",0).getAll().values())try{
+            JSONObject j=new JSONObject((String)value);
+            if(near(lat,lon,j.getString("lat"),j.getString("lon")))return j.getString("name");
+        }catch(Exception ignored){}
         for(Object value:c.getSharedPreferences("weather_locations",0).getAll().values())try{
             JSONObject j=new JSONObject((String)value);
             String n=place(j.optString("place",""));
             if(!n.isEmpty()&&near(lat,lon,j.optString("lat"),j.optString("lon")))return n;
         }catch(Exception ignored){}
-        return OfflineCities.nearest(c,lat,lon);
+        return "";
     }
     static void resolveName(Context c,double lat,double lon){
         SharedPreferences p=prefs(c);
@@ -122,15 +126,17 @@ final class Weather {
                         report+="; BigDataCloud: "+(name.isEmpty()?"нет результата":"OK");
                     }catch(Exception e){report+="; BigDataCloud: "+e.getClass().getSimpleName();}
                 }
-                if(name==null||name.isEmpty()){
-                    source="Локальная база";
-                    name=OfflineCities.nearest(c,lat,lon);
-                    report+="; Локальная база: "+(name.isEmpty()?"нет результата":"OK");
-                }
+
                 p.edit().putString("name_report",report).apply();
                 if(name==null||name.isEmpty())throw new IOException("Название не найдено");
                 if(!p.getString("city","").isEmpty()||!near(lat,lon,p.getString("gps_lat","NaN"),p.getString("gps_lon","NaN")))return;
                 p.edit().putString("gps_name",name).putString("name_lat",Double.toString(lat)).putString("name_lon",Double.toString(lon)).putLong("name_time",System.currentTimeMillis()).putString("name_status",source+": OK").apply();
+                SharedPreferences cities=c.getSharedPreferences("city_names",0);
+                SharedPreferences.Editor edit=cities.edit();
+                java.util.TreeSet<String> keys=new java.util.TreeSet<String>(cities.getAll().keySet());
+                for(String k:keys)try{JSONObject old=new JSONObject(cities.getString(k,""));if(near(lat,lon,old.getString("lat"),old.getString("lon")))edit.remove(k);}catch(Exception ignored){}
+                while(keys.size()>=200){edit.remove(keys.first());keys.remove(keys.first());}
+                edit.putString(Long.toString(System.currentTimeMillis()),new JSONObject().put("lat",Double.toString(lat)).put("lon",Double.toString(lon)).put("name",name).toString()).apply();
                 for(String id:new String[]{"weather_yandex","weather_open"}){
                     SharedPreferences a=c.getSharedPreferences(id,0);
                     if("".equals(a.getString("query",null))&&near(lat,lon,a.getString("lat","NaN"),a.getString("lon","NaN"))){a.edit().putString("place",name).apply();if(id.equals("weather_open"))archive(c,a);}
@@ -287,7 +293,9 @@ final class Weather {
         }catch(Exception ignored){}
         String[] backup=archived(c,query,now);
         if(backup!=null)return backup;
-        return new String[]{"—°",query,"","","unavailable"};
+        String label=query;
+        if(query.isEmpty())try{label=cachedName(c,Double.parseDouble(p.getString("gps_lat","NaN")),Double.parseDouble(p.getString("gps_lon","NaN")));}catch(Exception ignored){}
+        return new String[]{"—°",label,"","","unavailable"};
     }
     static void request(Context c, boolean force){request(c,force,null);}
     static final java.util.concurrent.ExecutorService worker=java.util.concurrent.Executors.newSingleThreadExecutor();
