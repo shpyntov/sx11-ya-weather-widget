@@ -56,13 +56,13 @@ final class Weather {
             String[] codes={"clear","partly-cloudy","cloudy","overcast","drizzle","light-rain","rain","moderate-rain","heavy-rain","continuous-heavy-rain","showers","wet-snow","light-snow","snow","snow-showers","hail","thunderstorm","thunderstorm-with-rain","thunderstorm-with-hail"};
             String[] names={"Ясно","Малооблачно","Облачно","Пасмурно","Морось","Небольшой дождь","Дождь","Умеренный дождь","Сильный дождь","Сильный дождь","Ливень","Мокрый снег","Небольшой снег","Снег","Снегопад","Град","Гроза","Гроза с дождём","Гроза с градом"};
             String desc="Нет описания"; for(int i=0;i<codes.length;i++)if(codes[i].equals(condition))desc=names[i];
-            p.edit().putString("temp",fact.getInt("temp")+"°").putString("desc",desc).putString("place",city).putString("feels","Ощущается "+fact.getInt("feels_like")+"°").putString("source","Яндекс Погода").putLong("updated",now).remove("error").apply();
+            p.edit().putString("temp",fact.getInt("temp")+"°").putString("desc",desc).putString("place",city).putString("feels","Ощущается "+fact.getInt("feels_like")+"°").putString("icon",WeatherIcon.yandex(condition,!fact.optString("daytime","d").equals("n"))).putString("source","Яндекс Погода").putLong("updated",now).remove("error").apply();
             return;
         }
         JSONObject j=get(String.format(Locale.US,"https://api.open-meteo.com/v1/forecast?latitude=%.5f&longitude=%.5f&current=temperature_2m,apparent_temperature,weather_code,is_day",lat,lon)).getJSONObject("current");
         int code=j.getInt("weather_code");
         String desc=code==0?"Ясно":code<=2?"Переменная облачность":code==3?"Пасмурно":code<=48?"Туман":code<=57?"Морось":code<=67?"Дождь":code<=77?"Снег":code<=82?"Ливень":code<=86?"Снегопад":"Гроза";
-        p.edit().putString("temp",Math.round(j.getDouble("temperature_2m"))+"°").putString("desc",desc).putString("place",city).putString("feels","Ощущается "+Math.round(j.getDouble("apparent_temperature"))+"°").putString("source","Open-Meteo.com").putLong("updated",System.currentTimeMillis()).remove("error").apply();
+        p.edit().putString("temp",Math.round(j.getDouble("temperature_2m"))+"°").putString("desc",desc).putString("place",city).putString("feels","Ощущается "+Math.round(j.getDouble("apparent_temperature"))+"°").putString("icon",WeatherIcon.open(code,j.optInt("is_day",1)==1)).putString("source","Open-Meteo.com").putLong("updated",System.currentTimeMillis()).remove("error").apply();
     }
     static void request(Context c, boolean force) { request(c,force,null); }
     static void request(Context c, boolean force, Runnable done) {
