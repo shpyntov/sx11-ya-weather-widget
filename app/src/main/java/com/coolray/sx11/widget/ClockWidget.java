@@ -28,16 +28,13 @@ public class ClockWidget extends AppWidgetProvider {
         for (int id : ids) {
             RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.clock_widget);
             views.setImageViewBitmap(R.id.glass_highlight, bitmap);
-            android.content.SharedPreferences p = Weather.prefs(context);
-            long age=System.currentTimeMillis()-p.getLong("updated",0);
-            boolean valid=p.contains("temp") && age>=0 && age<6*60*60*1000L;
-            String icon=valid?p.getString("icon",""):"unavailable";
-            views.setViewVisibility(R.id.weather_icon,!icon.isEmpty()?android.view.View.VISIBLE:android.view.View.GONE);
-            views.setImageViewBitmap(R.id.weather_icon,WeatherIcon.create(icon));
-            views.setTextViewText(R.id.weather_temp,valid?p.getString("temp","—°"):"—°");
-            views.setTextViewText(R.id.weather_place,p.getString("place",p.getString("city","")));
-            views.setTextViewText(R.id.weather_status,valid?p.getString("desc",""):"");
-            views.setTextViewText(R.id.weather_feels,valid?p.getString("feels",""):"");
+            String[] weather=Weather.display(context);
+            views.setViewVisibility(R.id.weather_icon,weather[4].isEmpty()?android.view.View.GONE:android.view.View.VISIBLE);
+            views.setImageViewBitmap(R.id.weather_icon,WeatherIcon.create(weather[4]));
+            views.setTextViewText(R.id.weather_temp,weather[0]);
+            views.setTextViewText(R.id.weather_place,weather[1]);
+            views.setTextViewText(R.id.weather_status,weather[2]);
+            views.setTextViewText(R.id.weather_feels,weather[3]);
             manager.updateAppWidget(id, views);
         }
     }
