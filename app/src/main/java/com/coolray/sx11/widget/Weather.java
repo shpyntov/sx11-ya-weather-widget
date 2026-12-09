@@ -13,9 +13,11 @@ final class Weather {
     }
     static JSONObject get(String url, String key) throws Exception {
         javax.net.ssl.HttpsURLConnection h=(javax.net.ssl.HttpsURLConnection)new URL(url).openConnection();
+        if(url.contains("nominatim.openstreetmap.org")) h.setRequestProperty("User-Agent","SX11WeatherWidget/0.5.4 (https://github.com/shpyntov/sx11-ya-weather-widget)");
         if(key!=null) h.setRequestProperty("X-Yandex-Weather-Key",key);
         h.setInstanceFollowRedirects(false);
-        h.setConnectTimeout(12000); h.setReadTimeout(12000);
+        int timeout=url.contains("reverse-geocode")||url.contains("nominatim.openstreetmap.org")?20000:12000;
+        h.setConnectTimeout(timeout); h.setReadTimeout(timeout);
         try {
             int status=h.getResponseCode();
             if(status!=200) throw new IOException(status==401||status==403?"HTTP "+status+": проверьте ключ и тариф":status==429?"HTTP 429: лимит API":"HTTP "+status);
@@ -84,12 +86,12 @@ final class Weather {
             String n=place(j.optString("place",""));
             if(!n.isEmpty()&&near(lat,lon,j.optString("lat"),j.optString("lon")))return n;
         }catch(Exception ignored){}
-        return "";
+        return OfflineCities.nearest(c,lat,lon);
     }
     static void resolveName(Context c,double lat,double lon){
         SharedPreferences p=prefs(c);
         long now=System.currentTimeMillis();
-        if(near(lat,lon,p.getString("name_attempt_lat","NaN"),p.getString("name_attempt_lon","NaN"))&&now-p.getLong("name_attempt",0)>=0&&now-p.getLong("name_attempt",0)<(cachedName(c,lat,lon).isEmpty()?5:interval(p,false))*60000L)return;
+        if(near(lat,lon,p.getString("name_attempt_lat","NaN"),p.getString("name_attempt_lon","NaN"))&&now-p.getLong("name_attempt",0)>=0&&now-p.getLong("name_attempt",0)<(p.getString("name_status","").endsWith(": OK")&&!p.getString("name_status","").startsWith("Локальная")?interval(p,false):5)*60000L)return;
         if(!naming.compareAndSet(false,true))return;
         p.edit().putLong("name_attempt",now).putString("name_attempt_lat",Double.toString(lat)).putString("name_attempt_lon",Double.toString(lon)).putString("name_status","Определяем город…").apply();
         names.execute(()->{
@@ -103,11 +105,29 @@ final class Weather {
                     return n==null?"":n;
                 });
                 try{name=lookup.get(5,java.util.concurrent.TimeUnit.SECONDS);}catch(Exception e){lookup.cancel(true);}
+                String report="Android: "+(name==null||name.isEmpty()?"нет результата":"OK");
+                if(name==null||name.isEmpty()){
+                    source="Nominatim";
+                    try{
+                        JSONObject address=get(String.format(Locale.US,"https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=%.5f&lon=%.5f&zoom=10&accept-language=ru",lat,lon)).getJSONObject("address");
+                        for(String field:new String[]{"city","town","village","municipality","hamlet"}){name=address.optString(field,"");if(!name.isEmpty())break;}
+                        report+="; Nominatim: "+(name.isEmpty()?"нет результата":"OK");
+                    }catch(Exception e){report+="; Nominatim: "+e.getClass().getSimpleName();}
+                }
                 if(name==null||name.isEmpty()){
                     source="BigDataCloud";
-                    JSONObject j=get(String.format(Locale.US,"https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=%.5f&longitude=%.5f&localityLanguage=ru",lat,lon));
-                    name=j.optString("city","");if(name.isEmpty())name=j.optString("locality","");
+                    try{
+                        JSONObject j=get(String.format(Locale.US,"https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=%.5f&longitude=%.5f&localityLanguage=ru",lat,lon));
+                        name=j.optString("city","");if(name.isEmpty())name=j.optString("locality","");
+                        report+="; BigDataCloud: "+(name.isEmpty()?"нет результата":"OK");
+                    }catch(Exception e){report+="; BigDataCloud: "+e.getClass().getSimpleName();}
                 }
+                if(name==null||name.isEmpty()){
+                    source="Локальная база";
+                    name=OfflineCities.nearest(c,lat,lon);
+                    report+="; Локальная база: "+(name.isEmpty()?"нет результата":"OK");
+                }
+                p.edit().putString("name_report",report).apply();
                 if(name==null||name.isEmpty())throw new IOException("Название не найдено");
                 if(!p.getString("city","").isEmpty()||!near(lat,lon,p.getString("gps_lat","NaN"),p.getString("gps_lon","NaN")))return;
                 p.edit().putString("gps_name",name).putString("name_lat",Double.toString(lat)).putString("name_lon",Double.toString(lon)).putLong("name_time",System.currentTimeMillis()).putString("name_status",source+": OK").apply();
@@ -121,7 +141,7 @@ final class Weather {
     }
     static String diagnostics(Context c){
         SharedPreferences p=prefs(c);
-        return "Координаты: "+p.getString("gps_lat","—")+", "+p.getString("gps_lon","—")+"\nГород: "+p.getString("gps_name","—")+"\nГеокодирование: "+p.getString("name_status","Не выполнялось");
+        return "Координаты: "+p.getString("gps_lat","—")+", "+p.getString("gps_lon","—")+"\nГород: "+p.getString("gps_name","—")+"\nГеокодирование: "+p.getString("name_status","Не выполнялось")+"\n"+p.getString("name_report","");
     }
     static String place(String name){return "GPS".equals(name)?"":name;}
     static synchronized void fetch(Context c, boolean force, boolean ya) throws Exception {
