@@ -98,7 +98,7 @@ public class MainActivity extends Activity {
             if(y&&k.isEmpty()){key.setError("Введите ключ");return;}
             int minutes=Integer.parseInt(interval.getSelectedItem().toString().split(" ")[0]);
             SharedPreferences.Editor e=wp.edit();
-            if(!provider.equals(wp.getString("provider","open"))||!name.equals(wp.getString("city",""))||!k.equals(wp.getString("key","")))e.remove("temp").remove("desc").remove("feels").remove("place").remove("source").remove("updated");
+            if(!provider.equals(wp.getString("provider","open"))||!name.equals(wp.getString("city",""))||!k.equals(wp.getString("key","")))e.remove("temp").remove("desc").remove("feels").remove("place").remove("source").remove("icon").remove("updated");
             e.putString("provider",provider).putString("key",k).putString("city",name).putInt("interval",minutes).apply();
             weatherSave.setEnabled(false); status.setText("Проверяем подключение…");
             Weather.request(this,true,()->{weatherSave.setEnabled(true);status.setText(wp.contains("error")?"Ошибка: "+wp.getString("error",""):"Подключено: "+wp.getString("place","")+" "+wp.getString("temp",""));});
