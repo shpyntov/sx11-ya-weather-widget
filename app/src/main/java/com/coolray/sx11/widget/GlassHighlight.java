@@ -15,11 +15,11 @@ final class GlassHighlight {
         Canvas canvas = new Canvas(bitmap);
         Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         paint.setShader(new LinearGradient(0, 0, 0, 174,
-                new int[] {0xC0323038, 0xA023222A, 0x60202028},
+                new int[] {0xE020242D, 0xC0181C25, 0x70191E28},
                 new float[] {0f, 0.55f, 1f}, Shader.TileMode.CLAMP));
         canvas.drawRect(0, 0, 640, 174, paint);
         paint.setShader(new LinearGradient(0, 0, 0, 174,
-                0x66D9D4DE, 0x08D9D4DE, Shader.TileMode.CLAMP));
+                0x326F7888, 0x046F7888, Shader.TileMode.CLAMP));
         Path reflection = new Path();
         reflection.moveTo(0, 0);
         reflection.lineTo(350, 0);
