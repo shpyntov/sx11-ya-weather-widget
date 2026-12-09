@@ -73,9 +73,9 @@ final class Weather {
         String desc=code==0?"Ясно":code<=2?"Переменная облачность":code==3?"Пасмурно":code<=48?"Туман":code<=57?"Морось":code<=67?"Дождь":code<=77?"Снег":code<=82?"Ливень":code<=86?"Снегопад":"Гроза";
         cache.edit().putString("query",query).putString("lat",Double.toString(lat)).putString("lon",Double.toString(lon)).putString("hourly",hourly.toString()).putString("temp",Math.round(j.getDouble("temperature_2m"))+"°").putString("desc",desc).putString("place",city).putString("feels","Ощущается "+Math.round(j.getDouble("apparent_temperature"))+"°").putString("icon",WeatherIcon.open(code,j.optInt("is_day",1)==1)).putString("source","Open-Meteo.com").putLong("updated",System.currentTimeMillis()).remove("error").apply();
     }
-    static final int[] INTERVALS={120,180,240,300,360,720,1440};
+    static final int[] INTERVALS={120,180,360,720,1440};
     static int interval(SharedPreferences p,boolean ya){
-        int n=p.getInt(ya?"ya_interval":"open_interval",120);
+        int n=p.getInt("interval",120);
         for(int v:INTERVALS)if(v==n)return v;
         return 120;
     }
