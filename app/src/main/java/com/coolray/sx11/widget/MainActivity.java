@@ -104,7 +104,7 @@ public class MainActivity extends Activity {
         Spinner interval=new Spinner(this); root.addView(interval);
         interval.setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,new String[]{"2 часа","3 часа","6 часов","12 часов","24 часа"}));
         for(int i=0;i<Weather.INTERVALS.length;i++)if(Weather.INTERVALS[i]==Weather.interval(wp,false))interval.setSelection(i);
-        TextView attribution=new TextView(this); attribution.setText("Источники данных: Open-Meteo.com / Яндекс Погода"); root.addView(attribution);
+        TextView attribution=new TextView(this); attribution.setText("Источники данных: Open-Meteo.com / Яндекс Погода\nГеокодирование: © OpenStreetMap contributors / BigDataCloud"); root.addView(attribution);
         TextView status=new TextView(this); root.addView(status);
         TextView diagnostic=new TextView(this); root.addView(diagnostic);
         diagnostic.setText(Weather.diagnostics(this));
