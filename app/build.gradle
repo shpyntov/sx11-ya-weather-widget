@@ -22,4 +22,4 @@ iconPng.parentFile.mkdirs()
 iconPng.bytes = java.util.Base64.getMimeDecoder().decode(file("icon.png.base64").text)
 android.sourceSets.main.res.srcDir(iconRes)
 
-android.sourceSets.main.assets.srcDir("$buildDir/generated/geonames/assets")
+
