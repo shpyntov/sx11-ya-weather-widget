@@ -27,7 +27,9 @@ jobs:
       - name: Generate GeoNames offline database
         run: python3 scripts/build_geonames.py
       - name: Build debug APK
-        run: gradle --no-daemon :app:assembleDebug
+        run: gradle --no-daemon --no-build-cache --rerun-tasks :app:assembleDebug
+      - name: Inspect merged assets
+        run: find app/build/intermediates -iname '*geonames*' -ls
       - name: Verify packaged database
         run: |
           ls -l app/src/main/assets
