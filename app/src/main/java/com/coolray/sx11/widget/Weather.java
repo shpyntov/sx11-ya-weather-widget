@@ -70,33 +70,58 @@ final class Weather {
         }
         throw new IOException("Нет координат. Проверьте GPS и разрешение геолокации");
     }
-    static String cityName(Context c,double lat,double lon){
+    static final java.util.concurrent.ExecutorService names=java.util.concurrent.Executors.newSingleThreadExecutor();
+    static final java.util.concurrent.atomic.AtomicBoolean naming=new java.util.concurrent.atomic.AtomicBoolean();
+    static boolean near(double lat,double lon,String a,String b){
+        try{float[] d=new float[1];Location.distanceBetween(lat,lon,Double.parseDouble(a),Double.parseDouble(b),d);return d[0]<=3000;}catch(Exception e){return false;}
+    }
+    static String cachedName(Context c,double lat,double lon){
         SharedPreferences p=prefs(c);
-        try{
-            float[] d=new float[1];
-            Location.distanceBetween(lat,lon,Double.parseDouble(p.getString("name_lat","NaN")),Double.parseDouble(p.getString("name_lon","NaN")),d);
-            if(d[0]<=3000&&!p.getString("gps_name","").isEmpty()&&System.currentTimeMillis()-p.getLong("name_time",0)<interval(p,false)*60000L)return p.getString("gps_name","");
-        }catch(Exception ignored){}
-        try{
-            if(Geocoder.isPresent()){
-                java.util.List<Address> addresses=new Geocoder(c,new Locale("ru")).getFromLocation(lat,lon,1);
-                if(addresses!=null&&!addresses.isEmpty()){
-                    Address a=addresses.get(0);
-                    String name=a.getLocality();
-                    if(name==null||name.isEmpty())name=a.getSubLocality();
-                    if(name!=null&&!name.isEmpty()){
-                        p.edit().putString("gps_name",name).putString("name_lat",Double.toString(lat)).putString("name_lon",Double.toString(lon)).putLong("name_time",System.currentTimeMillis()).apply();
-                        return name;
-                    }
-                }
-            }
-        }catch(Exception ignored){}
-        try{
-            float[] d=new float[1];
-            Location.distanceBetween(lat,lon,Double.parseDouble(p.getString("name_lat","NaN")),Double.parseDouble(p.getString("name_lon","NaN")),d);
-            if(d[0]<=3000)return p.getString("gps_name","");
+        if(near(lat,lon,p.getString("name_lat","NaN"),p.getString("name_lon","NaN")))return p.getString("gps_name","");
+        for(Object value:c.getSharedPreferences("weather_locations",0).getAll().values())try{
+            JSONObject j=new JSONObject((String)value);
+            String n=place(j.optString("place",""));
+            if(!n.isEmpty()&&near(lat,lon,j.optString("lat"),j.optString("lon")))return n;
         }catch(Exception ignored){}
         return "";
+    }
+    static void resolveName(Context c,double lat,double lon){
+        SharedPreferences p=prefs(c);
+        long now=System.currentTimeMillis();
+        if(near(lat,lon,p.getString("name_attempt_lat","NaN"),p.getString("name_attempt_lon","NaN"))&&now-p.getLong("name_attempt",0)>=0&&now-p.getLong("name_attempt",0)<(cachedName(c,lat,lon).isEmpty()?5:interval(p,false))*60000L)return;
+        if(!naming.compareAndSet(false,true))return;
+        p.edit().putLong("name_attempt",now).putString("name_attempt_lat",Double.toString(lat)).putString("name_attempt_lon",Double.toString(lon)).putString("name_status","Определяем город…").apply();
+        names.execute(()->{
+            String name="",source="Android Geocoder";
+            try{
+                try{
+                    if(Geocoder.isPresent()){
+                        java.util.List<Address> list=new Geocoder(c,new Locale("ru")).getFromLocation(lat,lon,1);
+                        if(list!=null&&!list.isEmpty()){
+                            Address a=list.get(0);name=a.getLocality();
+                            if(name==null||name.isEmpty())name=a.getSubAdminArea();
+                        }
+                    }
+                }catch(Exception ignored){}
+                if(name==null||name.isEmpty()){
+                    source="BigDataCloud";
+                    JSONObject j=get(String.format(Locale.US,"https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=%.5f&longitude=%.5f&localityLanguage=ru",lat,lon));
+                    name=j.optString("city","");if(name.isEmpty())name=j.optString("locality","");
+                }
+                if(name==null||name.isEmpty())throw new IOException("Название не найдено");
+                if(!p.getString("city","").isEmpty()||!near(lat,lon,p.getString("gps_lat","NaN"),p.getString("gps_lon","NaN")))return;
+                p.edit().putString("gps_name",name).putString("name_lat",Double.toString(lat)).putString("name_lon",Double.toString(lon)).putLong("name_time",System.currentTimeMillis()).putString("name_status",source+": OK").apply();
+                for(String id:new String[]{"weather_yandex","weather_open"}){
+                    SharedPreferences a=c.getSharedPreferences(id,0);
+                    if("".equals(a.getString("query",null))&&near(lat,lon,a.getString("lat","NaN"),a.getString("lon","NaN"))){a.edit().putString("place",name).apply();if(id.equals("weather_open"))archive(c,a);}
+                }
+            }catch(Exception e){p.edit().putString("name_status",source+": "+e.getClass().getSimpleName()).apply();}
+            finally{naming.set(false);ClockWidget.refresh(c);}
+        });
+    }
+    static String diagnostics(Context c){
+        SharedPreferences p=prefs(c);
+        return "Координаты: "+p.getString("gps_lat","—")+", "+p.getString("gps_lon","—")+"\nГород: "+p.getString("gps_name","—")+"\nГеокодирование: "+p.getString("name_status","Не выполнялось");
     }
     static String place(String name){return "GPS".equals(name)?"":name;}
     static synchronized void fetch(Context c, boolean force, boolean ya) throws Exception {
@@ -117,7 +142,7 @@ final class Weather {
             p.edit().putString("geo_query",city).putString("geo_lat",Double.toString(lat)).putString("geo_lon",Double.toString(lon)).putString("geo_name",j.getString("name")).apply();city=j.getString("name");
         } else {
             Location best=locate(c);
-            lat=best.getLatitude();lon=best.getLongitude();city=cityName(c,lat,lon);
+            lat=best.getLatitude();lon=best.getLongitude();city=cachedName(c,lat,lon);resolveName(c,lat,lon);
         }
         final String requestKey=p.getString("key","");
         if(ya){
@@ -231,13 +256,13 @@ final class Weather {
             if(a==y&&!enabled(p))continue;
             long age=now-a.getLong("updated",0);
             if(matches(c,a,query)&&a.contains("temp")&&!a.contains("error")&&age>=0&&age<interval(p,a==y)*60000L)
-                return new String[]{a.getString("temp","—°"),place(a.getString("place",query)),a.getString("desc",""),a.getString("feels",""),a.getString("icon","")};
+                return new String[]{a.getString("temp","—°"),query.isEmpty()?cachedName(c,Double.parseDouble(a.getString("lat","NaN")),Double.parseDouble(a.getString("lon","NaN"))):place(a.getString("place",query)),a.getString("desc",""),a.getString("feels",""),a.getString("icon","")};
         }
         if(matches(c,o,query))try{
             JSONObject h=new JSONObject(o.getString("hourly","")); JSONArray t=h.getJSONArray("time");
             for(int i=0;i<t.length();i++){long start=t.getLong(i)*1000L;if(now>=start&&now<start+3600000L){
                 int code=h.getJSONArray("weather_code").getInt(i);
-                return new String[]{Math.round(h.getJSONArray("temperature_2m").getDouble(i))+"°",place(o.getString("place",query)),description(code),"Ощущается "+Math.round(h.getJSONArray("apparent_temperature").getDouble(i))+"°",WeatherIcon.open(code,h.getJSONArray("is_day").getInt(i)==1)};
+                return new String[]{Math.round(h.getJSONArray("temperature_2m").getDouble(i))+"°",query.isEmpty()?cachedName(c,Double.parseDouble(o.getString("lat","NaN")),Double.parseDouble(o.getString("lon","NaN"))):place(o.getString("place",query)),description(code),"Ощущается "+Math.round(h.getJSONArray("apparent_temperature").getDouble(i))+"°",WeatherIcon.open(code,h.getJSONArray("is_day").getInt(i)==1)};
             }}
         }catch(Exception ignored){}
         String[] backup=archived(c,query,now);
