@@ -7,6 +7,13 @@ import android.content.ComponentName;
 import android.widget.RemoteViews;
 
 public class ClockWidget extends AppWidgetProvider {
+    @Override public void onReceive(Context context, android.content.Intent intent) {
+        super.onReceive(context,intent);
+        if("android.net.conn.CONNECTIVITY_CHANGE".equals(intent.getAction())){
+            refresh(context);
+            if(AppWidgetManager.getInstance(context).getAppWidgetIds(new ComponentName(context,ClockWidget.class)).length>0)Weather.request(context,false);
+        }
+    }
     @Override public void onUpdate(Context context, AppWidgetManager manager, int[] ids) {
         update(context, manager, ids);
         Weather.request(context, false);
