@@ -24,24 +24,16 @@ jobs:
         uses: android-actions/setup-android@v3
         with:
           packages: "platform-tools platforms;android-34 build-tools;34.0.0"
-      - name: Generate GeoNames offline database
-        run: python3 scripts/build_geonames.py
       - name: Build debug APK
-        run: gradle --no-daemon --no-build-cache --rerun-tasks :app:assembleDebug
-      - name: Inspect merged assets
-        run: find app/build/intermediates -iname '*geonames*' -ls
-      - name: Verify packaged database
+        run: gradle --no-daemon :app:assembleDebug
+      - name: Verify lightweight APK
         run: |
-          ls -l app/src/main/assets
           python3 - <<'PY'
-          import zipfile, pathlib, gzip, struct
-          apk = pathlib.Path("app/build/outputs/apk/debug/app-debug.apk")
+          import zipfile, pathlib
+          apk = pathlib.Path('app/build/outputs/apk/debug/app-debug.apk')
           with zipfile.ZipFile(apk) as z:
-              print(z.namelist())
-              data = z.read("assets/geonames.dat")
-              assert data == pathlib.Path("app/src/main/assets/geonames.dat").read_bytes()
-              print("Packaged places:", struct.unpack(">i", gzip.decompress(data)[:4])[0])
-              print("APK bytes:", apk.stat().st_size)
+              assert not any('geonames' in n.lower() for n in z.namelist())
+          print('APK bytes:', apk.stat().st_size)
           PY
       - uses: actions/upload-artifact@v4
         with:
