@@ -9,7 +9,12 @@ import java.util.Locale;
 final class Weather {
     static SharedPreferences prefs(Context c) { return c.getSharedPreferences("weather",0); }
     static JSONObject get(String url) throws Exception {
+        return get(url, null);
+    }
+    static JSONObject get(String url, String key) throws Exception {
         javax.net.ssl.HttpsURLConnection h=(javax.net.ssl.HttpsURLConnection)new URL(url).openConnection();
+        if(key!=null) h.setRequestProperty("X-Yandex-Weather-Key",key);
+        h.setInstanceFollowRedirects(false);
         h.setConnectTimeout(12000); h.setReadTimeout(12000);
         try {
             if(h.getResponseCode()!=200) throw new IOException("HTTP "+h.getResponseCode());
@@ -31,14 +36,31 @@ final class Weather {
             if(best==null)throw new IOException("Нет координат GPS. Укажите город");
             lat=best.getLatitude();lon=best.getLongitude();city="GPS";
         }
+        if(p.getString("provider","open").equals("yandex")){
+            String key=p.getString("key","");
+            if(key.isEmpty())throw new IOException("Введите API-ключ Яндекса");
+            long now=System.currentTimeMillis();
+            String day=new java.text.SimpleDateFormat("yyyy-MM-dd",Locale.US).format(new java.util.Date(now));
+            int count=day.equals(p.getString("quota_day",""))?p.getInt("quota_count",0):0;
+            if(count>=30 || now-p.getLong("yandex_attempt",0)<60000)throw new IOException("Лимит запросов или пауза 1 минута");
+            p.edit().putString("quota_day",day).putInt("quota_count",count+1).putLong("yandex_attempt",now).commit();
+            JSONObject fact=get(String.format(Locale.US,"https://api.weather.yandex.ru/v2/forecast?lat=%.5f&lon=%.5f&lang=ru_RU",lat,lon),key).getJSONObject("fact");
+            String condition=fact.getString("condition");
+            String[] codes={"clear","partly-cloudy","cloudy","overcast","drizzle","light-rain","rain","moderate-rain","heavy-rain","continuous-heavy-rain","showers","wet-snow","light-snow","snow","snow-showers","hail","thunderstorm","thunderstorm-with-rain","thunderstorm-with-hail"};
+            String[] names={"Ясно","Малооблачно","Облачно","Пасмурно","Морось","Небольшой дождь","Дождь","Умеренный дождь","Сильный дождь","Сильный дождь","Ливень","Мокрый снег","Небольшой снег","Снег","Снегопад","Град","Гроза","Гроза с дождём","Гроза с градом"};
+            String desc="Нет описания"; for(int i=0;i<codes.length;i++)if(codes[i].equals(condition))desc=names[i];
+            p.edit().putString("temp",fact.getInt("temp")+"°").putString("desc",desc).putString("place",city).putString("feels","Ощущается "+fact.getInt("feels_like")+"°").putString("source","Яндекс Погода").putLong("updated",now).remove("error").apply();
+            return;
+        }
         JSONObject j=get(String.format(Locale.US,"https://api.open-meteo.com/v1/forecast?latitude=%.5f&longitude=%.5f&current=temperature_2m,apparent_temperature,weather_code,is_day",lat,lon)).getJSONObject("current");
         int code=j.getInt("weather_code");
         String desc=code==0?"Ясно":code<=2?"Переменная облачность":code==3?"Пасмурно":code<=48?"Туман":code<=57?"Морось":code<=67?"Дождь":code<=77?"Снег":code<=82?"Ливень":code<=86?"Снегопад":"Гроза";
-        p.edit().putString("temp",Math.round(j.getDouble("temperature_2m"))+"°").putString("desc",desc).putString("place",city).putString("feels","Ощущается "+Math.round(j.getDouble("apparent_temperature"))+"°").putLong("updated",System.currentTimeMillis()).remove("error").apply();
+        p.edit().putString("temp",Math.round(j.getDouble("temperature_2m"))+"°").putString("desc",desc).putString("place",city).putString("feels","Ощущается "+Math.round(j.getDouble("apparent_temperature"))+"°").putString("source","Open-Meteo.com").putLong("updated",System.currentTimeMillis()).remove("error").apply();
     }
-    static void request(Context c, boolean force) {
+    static void request(Context c, boolean force) { request(c,force,null); }
+    static void request(Context c, boolean force, Runnable done) {
         final Context app=c.getApplicationContext();
-        if(!force && System.currentTimeMillis()-prefs(app).getLong("updated",0)<1800000)return;
-        new Thread(()->{try{fetch(app);}catch(Exception e){prefs(app).edit().putString("error",e.getMessage()==null?"Ошибка сети":e.getMessage()).apply();}ClockWidget.refresh(app);}).start();
+        if(!force && System.currentTimeMillis()-prefs(app).getLong("updated",0)<Math.max(prefs(app).getString("provider","open").equals("yandex")?60:30,prefs(app).getInt("interval",60))*60000L)return;
+        new Thread(()->{try{fetch(app);}catch(Exception e){prefs(app).edit().putString("error",e.getMessage()==null?"Ошибка сети":e.getMessage()).apply();}ClockWidget.refresh(app);if(done!=null)new android.os.Handler(android.os.Looper.getMainLooper()).post(done);}).start();
     }
 }
