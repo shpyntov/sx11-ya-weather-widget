@@ -7,7 +7,7 @@ import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.Shader;
 
-/** Static reflection, scaled by ImageView; no animation or background work. */
+/** Single static graphite glass texture, without borders or animation. */
 final class GlassHighlight {
     private GlassHighlight() {}
     static Bitmap create() {
@@ -15,18 +15,18 @@ final class GlassHighlight {
         Canvas canvas = new Canvas(bitmap);
         Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         paint.setShader(new LinearGradient(0, 0, 0, 174,
-                0x49FFFFFF, 0x00FFFFFF, Shader.TileMode.CLAMP));
+                new int[] {0xC0323038, 0xA023222A, 0x60202028},
+                new float[] {0f, 0.55f, 1f}, Shader.TileMode.CLAMP));
+        canvas.drawRect(0, 0, 640, 174, paint);
+        paint.setShader(new LinearGradient(0, 0, 0, 174,
+                0x66D9D4DE, 0x08D9D4DE, Shader.TileMode.CLAMP));
         Path reflection = new Path();
-        reflection.moveTo(3, 3);
-        reflection.lineTo(378, 3);
-        reflection.lineTo(250, 171);
-        reflection.lineTo(3, 171);
+        reflection.moveTo(0, 0);
+        reflection.lineTo(350, 0);
+        reflection.lineTo(205, 174);
+        reflection.lineTo(0, 174);
         reflection.close();
         canvas.drawPath(reflection, paint);
-        paint.setShader(null);
-        paint.setColor(0x80FFFFFF);
-        paint.setStrokeWidth(1);
-        canvas.drawLine(4, 3, 636, 3, paint);
         return bitmap;
     }
 }
