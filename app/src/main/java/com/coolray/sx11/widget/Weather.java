@@ -29,7 +29,7 @@ final class Weather {
         String query=p.getString("city","");
         long nowMs=System.currentTimeMillis();
         int interval=p.getInt(ya?"ya_interval":"open_interval",ya?60:30);
-        if(!force && nowMs-cache.getLong("attempt",0)<(cache.contains("error")? (ya?60:5):interval)*60000L)return;
+        if(!force && (!cache.contains("query")||matches(c,cache,query)) && nowMs>=cache.getLong("attempt",0) && nowMs-cache.getLong("attempt",0)<(cache.contains("error")? (ya?60:5):interval)*60000L)return;
         cache.edit().putLong("attempt",nowMs).apply();
         String city=p.getString("city","");
         double lat,lon;
@@ -46,6 +46,7 @@ final class Weather {
             if(best==null)throw new IOException("Нет координат GPS. Укажите город");
             lat=best.getLatitude();lon=best.getLongitude();city="GPS";
         }
+        final String requestKey=p.getString("key","");
         if(ya){
             String key=p.getString("key","");
             if(key.isEmpty())throw new IOException("Введите API-ключ Яндекса");
@@ -57,31 +58,46 @@ final class Weather {
             if(count>=30 || monthly>=1000 || now-p.getLong("yandex_attempt",0)<60000)throw new IOException("Лимит запросов или пауза 1 минута");
             p.edit().putString("quota_day",day).putInt("quota_count",count+1).putLong("yandex_attempt",now).putString("quota_month",month).putInt("quota_month_count",monthly+1).commit();
             JSONObject fact=get(String.format(Locale.US,"https://api.weather.yandex.ru/v2/forecast?lat=%.5f&lon=%.5f&lang=ru_RU",lat,lon),key).getJSONObject("fact");
+            if(!query.equals(p.getString("city",""))||!requestKey.equals(p.getString("key","")))return;
             String condition=fact.getString("condition");
             String[] codes={"clear","partly-cloudy","cloudy","overcast","drizzle","light-rain","rain","moderate-rain","heavy-rain","continuous-heavy-rain","showers","wet-snow","light-snow","snow","snow-showers","hail","thunderstorm","thunderstorm-with-rain","thunderstorm-with-hail"};
             String[] names={"Ясно","Малооблачно","Облачно","Пасмурно","Морось","Небольшой дождь","Дождь","Умеренный дождь","Сильный дождь","Сильный дождь","Ливень","Мокрый снег","Небольшой снег","Снег","Снегопад","Град","Гроза","Гроза с дождём","Гроза с градом"};
             String desc="Нет описания"; for(int i=0;i<codes.length;i++)if(codes[i].equals(condition))desc=names[i];
-            cache.edit().putString("query",query).putString("temp",fact.getInt("temp")+"°").putString("desc",desc).putString("place",city).putString("feels","Ощущается "+fact.getInt("feels_like")+"°").putString("icon",WeatherIcon.yandex(condition,!fact.optString("daytime","d").equals("n"))).putString("source","Яндекс Погода").putLong("updated",now).remove("error").apply();
+            cache.edit().putString("query",query).putString("lat",Double.toString(lat)).putString("lon",Double.toString(lon)).putString("temp",fact.getInt("temp")+"°").putString("desc",desc).putString("place",city).putString("feels","Ощущается "+fact.getInt("feels_like")+"°").putString("icon",WeatherIcon.yandex(condition,!fact.optString("daytime","d").equals("n"))).putString("source","Яндекс Погода").putLong("updated",now).remove("error").apply();
             return;
         }
         JSONObject j=get(String.format(Locale.US,"https://api.open-meteo.com/v1/forecast?latitude=%.5f&longitude=%.5f&current=temperature_2m,apparent_temperature,weather_code,is_day&hourly=temperature_2m,apparent_temperature,weather_code,is_day&forecast_days=7&timeformat=unixtime",lat,lon));
+        if(!query.equals(p.getString("city","")))return;
         JSONObject hourly=j.getJSONObject("hourly"); j=j.getJSONObject("current");
         int code=j.getInt("weather_code");
         String desc=code==0?"Ясно":code<=2?"Переменная облачность":code==3?"Пасмурно":code<=48?"Туман":code<=57?"Морось":code<=67?"Дождь":code<=77?"Снег":code<=82?"Ливень":code<=86?"Снегопад":"Гроза";
-        cache.edit().putString("query",query).putString("hourly",hourly.toString()).putString("temp",Math.round(j.getDouble("temperature_2m"))+"°").putString("desc",desc).putString("place",city).putString("feels","Ощущается "+Math.round(j.getDouble("apparent_temperature"))+"°").putString("icon",WeatherIcon.open(code,j.optInt("is_day",1)==1)).putString("source","Open-Meteo.com").putLong("updated",System.currentTimeMillis()).remove("error").apply();
+        cache.edit().putString("query",query).putString("lat",Double.toString(lat)).putString("lon",Double.toString(lon)).putString("hourly",hourly.toString()).putString("temp",Math.round(j.getDouble("temperature_2m"))+"°").putString("desc",desc).putString("place",city).putString("feels","Ощущается "+Math.round(j.getDouble("apparent_temperature"))+"°").putString("icon",WeatherIcon.open(code,j.optInt("is_day",1)==1)).putString("source","Open-Meteo.com").putLong("updated",System.currentTimeMillis()).remove("error").apply();
     }
     static boolean enabled(SharedPreferences p){return p.getBoolean("ya_enabled",!p.getString("key","").isEmpty());}
     static String description(int code){return code==0?"Ясно":code<=2?"Переменная облачность":code==3?"Пасмурно":code<=48?"Туман":code<=57?"Морось":code<=67?"Дождь":code<=77?"Снег":code<=82?"Ливень":code<=86?"Снегопад":"Гроза";}
+    static boolean matches(Context c,SharedPreferences a,String query){
+        if(!query.equals(a.getString("query",null)))return false;
+        if(!query.isEmpty())return true;
+        try{
+            LocationManager m=(LocationManager)c.getSystemService(Context.LOCATION_SERVICE);
+            Location best=null;
+            for(String provider:m.getProviders(true)){Location l=m.getLastKnownLocation(provider);if(l!=null&&(best==null||l.getTime()>best.getTime()))best=l;}
+            if(best==null)return true;
+            float[] distance=new float[1];
+            Location.distanceBetween(best.getLatitude(),best.getLongitude(),Double.parseDouble(a.getString("lat","NaN")),Double.parseDouble(a.getString("lon","NaN")),distance);
+            return distance[0]<=25000;
+        }catch(Exception e){return false;}
+    }
     static String[] display(Context c){
         SharedPreferences p=prefs(c); long now=System.currentTimeMillis(); String query=p.getString("city","");
         SharedPreferences y=c.getSharedPreferences("weather_yandex",0), o=c.getSharedPreferences("weather_open",0);
         for(SharedPreferences a:new SharedPreferences[]{y,o}){
             if(a==y&&!enabled(p))continue;
             long age=now-a.getLong("updated",0);
-            if(query.equals(a.getString("query",null))&&a.contains("temp")&&!a.contains("error")&&age>=0&&age<p.getInt(a==y?"ya_interval":"open_interval",a==y?60:30)*60000L)
+            if(matches(c,a,query)&&a.contains("temp")&&!a.contains("error")&&age>=0&&age<p.getInt(a==y?"ya_interval":"open_interval",a==y?60:30)*60000L)
                 return new String[]{a.getString("temp","—°"),a.getString("place",query),a.getString("desc",""),a.getString("feels",""),a.getString("icon","")};
         }
-        if(query.equals(o.getString("query",null)))try{
+        if(matches(c,o,query))try{
             JSONObject h=new JSONObject(o.getString("hourly","")); JSONArray t=h.getJSONArray("time");
             for(int i=0;i<t.length();i++){long start=t.getLong(i)*1000L;if(now>=start&&now<start+3600000L){
                 int code=h.getJSONArray("weather_code").getInt(i);
@@ -92,19 +108,24 @@ final class Weather {
     }
     static void request(Context c, boolean force){request(c,force,null);}
     static final java.util.concurrent.ExecutorService worker=java.util.concurrent.Executors.newSingleThreadExecutor();
+    static final java.util.concurrent.atomic.AtomicBoolean queued=new java.util.concurrent.atomic.AtomicBoolean();
     static void request(Context c, boolean force,Runnable done){
         final Context app=c.getApplicationContext();
         android.net.ConnectivityManager cm=(android.net.ConnectivityManager)app.getSystemService(Context.CONNECTIVITY_SERVICE);
         android.net.NetworkInfo net=cm==null?null:cm.getActiveNetworkInfo();
-        if(!force&&(net==null||!net.isConnected()))return;
+        if(net==null||!net.isConnected()){
+            if(force){for(String name:new String[]{"weather_open","weather_yandex"})app.getSharedPreferences(name,0).edit().putString("error","Нет подключения к интернету").apply();ClockWidget.refresh(app);if(done!=null)new android.os.Handler(android.os.Looper.getMainLooper()).post(done);}
+            return;
+        }
+        if(!force&&!queued.compareAndSet(false,true))return;
         worker.execute(()->{
-            for(boolean ya:new boolean[]{true,false}){
+            try{for(boolean ya:new boolean[]{true,false}){
                 if(ya&&!enabled(prefs(app)))continue;
                 SharedPreferences cache=app.getSharedPreferences(ya?"weather_yandex":"weather_open",0);
                 try{fetch(app,force,ya);}catch(Exception e){cache.edit().putString("error",e.getMessage()==null?"Ошибка сети":e.getMessage()).apply();}
                 ClockWidget.refresh(app);
             }
-            if(done!=null)new android.os.Handler(android.os.Looper.getMainLooper()).post(done);
+            }finally{if(!force)queued.set(false);if(done!=null)new android.os.Handler(android.os.Looper.getMainLooper()).post(done);}
         });
     }
 }
