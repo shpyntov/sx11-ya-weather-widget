@@ -6,7 +6,7 @@ import struct
 import urllib.request
 import zipfile
 
-OUT = pathlib.Path("app/build/generated/geonames/assets")
+OUT = pathlib.Path("app/src/main/assets")
 OUT.mkdir(parents=True, exist_ok=True)
 rows = []
 def download(name):
