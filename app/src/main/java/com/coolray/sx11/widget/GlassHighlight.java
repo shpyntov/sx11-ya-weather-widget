@@ -11,9 +11,14 @@ final class GlassHighlight {
     static SharedPreferences prefs(Context c) {
         return c.getSharedPreferences("appearance", Context.MODE_PRIVATE);
     }
-    static Bitmap create(Context c) {
+    private static Bitmap cached;
+    private static String cachedKey;
+    static synchronized Bitmap create(Context c) {
         SharedPreferences p = prefs(c);
-        return create(p.getInt("color", DEFAULT_COLOR), p.getInt("opacity", DEFAULT_OPACITY),
+        String key=p.getAll().toString();
+        if(cached!=null&&key.equals(cachedKey))return cached;
+        cachedKey=key;
+        return cached=create(p.getInt("color", DEFAULT_COLOR), p.getInt("opacity", DEFAULT_OPACITY),
                 p.getInt("shine", DEFAULT_SHINE), p.getBoolean("frame",false), p.getInt("frame_brightness",35), p.getInt("frame_width",2), p.getInt("frame_corner",12));
     }
     static Bitmap create(int color, int opacity, int shine, boolean frame, int brightness, int width, int corner) {
