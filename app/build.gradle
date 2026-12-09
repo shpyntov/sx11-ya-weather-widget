@@ -6,8 +6,8 @@ android {
         applicationId 'com.coolray.sx11.widget'
         minSdk 18
         targetSdk 32
-        versionCode 17
-        versionName '0.5.4'
+        versionCode 18
+        versionName '0.5.5'
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_1_8
@@ -21,3 +21,5 @@ def iconPng = new File(iconRes, "drawable-xhdpi/ic_launcher.png")
 iconPng.parentFile.mkdirs()
 iconPng.bytes = java.util.Base64.getMimeDecoder().decode(file("icon.png.base64").text)
 android.sourceSets.main.res.srcDir(iconRes)
+
+android.sourceSets.main.assets.srcDir("$buildDir/generated/geonames/assets")
