@@ -22,6 +22,7 @@ public class ClockWidget extends AppWidgetProvider {
             RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.clock_widget);
             views.setImageViewBitmap(R.id.glass_highlight, bitmap);
             android.content.SharedPreferences p = Weather.prefs(context);
+            views.setTextViewText(R.id.weather_source,p.getString("source","Open-Meteo.com"));
             views.setTextViewText(R.id.weather_temp,p.getString("temp","—°"));
             views.setTextViewText(R.id.weather_place,p.getString("place",""));
             views.setTextViewText(R.id.weather_status,p.getString("desc",p.getString("error","Укажите город")));
