@@ -55,15 +55,15 @@ final class Weather {
                     String n=list.get(0).getLocality();
                     return n==null?"":n;
                 });
-                try{name=lookup.get(5,java.util.concurrent.TimeUnit.SECONDS);}catch(Exception e){lookup.cancel(true);}
+                try{name=lookup.get(15,java.util.concurrent.TimeUnit.SECONDS);}catch(Exception e){lookup.cancel(true);}
                 String report="Android: "+(name==null||name.isEmpty()?"нет результата":"OK");
                 if(name==null||name.isEmpty()){
                     source="Nominatim";
                     try{
-                        JSONObject address=get(String.format(Locale.US,"https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=%.5f&lon=%.5f&zoom=10&accept-language=ru",lat,lon)).getJSONObject("address");
-                        for(String field:new String[]{"city","town","village","municipality","hamlet"}){name=address.optString(field,"");if(!name.isEmpty())break;}
+                        JSONObject address=get(String.format(Locale.US,"https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=%.5f&lon=%.5f&zoom=14&accept-language=ru",lat,lon)).getJSONObject("address");
+                        for(String field:new String[]{"city","town","village","hamlet","municipality","locality","isolated_dwelling","suburb","county"}){name=address.optString(field,"");if(!name.isEmpty())break;}
                         report+="; Nominatim: "+(name.isEmpty()?"нет результата":"OK");
-                    }catch(Exception e){report+="; Nominatim: "+e.getClass().getSimpleName();}
+                    }catch(Exception e){report+="; Nominatim: "+(e.getMessage()==null?e.getClass().getSimpleName():e.getMessage());}
                 }
                 if(name==null||name.isEmpty()){
                     source="BigDataCloud";
@@ -261,7 +261,6 @@ final class Weather {
         return new String[]{"—°",label,"","","unavailable"};
     }
     static void request(Context c, boolean force){request(c,force,null);}
-    static final java.util.concurrent.ExecutorService network=java.util.concurrent.Executors.newFixedThreadPool(3);
     static final java.util.concurrent.ExecutorService worker=java.util.concurrent.Executors.newSingleThreadExecutor();
     static final java.util.concurrent.atomic.AtomicBoolean queued=new java.util.concurrent.atomic.AtomicBoolean();
     static void request(Context c, boolean force,Runnable done){
@@ -287,19 +286,17 @@ final class Weather {
                     
                 }
                 if(!sameConfig(config,query,cycleKey,cycleYa))return;
-                if(online&&!query.isEmpty())try{prepareCity(app,query);}catch(Exception e){config.edit().putBoolean("cycle_failed",true).putBoolean("cycle_pending",false).commit();return;}
+                if(online&&!query.isEmpty())try{prepareCity(app,query);}catch(Exception e){for(String id:new String[]{"weather_open","weather_yandex"})app.getSharedPreferences(id,0).edit().putString("error","Поиск города: "+e.getMessage()).apply();config.edit().putBoolean("cycle_failed",true).putBoolean("cycle_pending",false).commit();return;}
                 final Location position=fix;
-                java.util.List<java.util.concurrent.Future<?>> jobs=new java.util.ArrayList<>();
-                if(online&&position!=null)jobs.add(network.submit(()->resolveName(app,position.getLatitude(),position.getLongitude())));
+                if(online&&position!=null)resolveName(app,position.getLatitude(),position.getLongitude());
                 for(boolean ya:new boolean[]{true,false}){
                     if(ya&&!enabled(config))continue;
                     SharedPreferences cache=app.getSharedPreferences(ya?"weather_yandex":"weather_open",0);
                     if(!online){cache.edit().putString("error","Нет подключения к интернету").apply();continue;}
                     // Manual geocoding is serialized to share one resolved position.
                     Runnable task=()->{try{fetch(app,true,ya,position,query,cycleKey,cycleYa);}catch(Exception e){cache.edit().putString("error",e.getMessage()==null?"Ошибка сети":e.getMessage()).apply();}};
-                    jobs.add(network.submit(task));
+                    task.run();
                 }
-                for(java.util.concurrent.Future<?> job:jobs)try{job.get();}catch(Exception ignored){}
                 if(!sameConfig(config,query,cycleKey,cycleYa)){config.edit().remove("cycle_attempt").putBoolean("cycle_pending",false).commit();return;}
                 boolean failed=!online||(query.isEmpty()&&position==null)||(query.isEmpty()&&!config.getString("name_status","").endsWith(": OK"))||app.getSharedPreferences("weather_open",0).contains("error")||(enabled(config)&&app.getSharedPreferences("weather_yandex",0).contains("error"));
                 WeatherSnapshot.save(app,displayLive(app));
