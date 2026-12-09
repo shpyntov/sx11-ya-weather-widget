@@ -24,8 +24,12 @@ jobs:
         uses: android-actions/setup-android@v3
         with:
           packages: "platform-tools platforms;android-34 build-tools;34.0.0"
+      - name: Generate GeoNames offline database
+        run: python3 scripts/build_geonames.py
       - name: Build debug APK
         run: gradle --no-daemon :app:assembleDebug
+      - name: Verify packaged database
+        run: unzip -l app/build/outputs/apk/debug/app-debug.apk | grep assets/geonames.bin.gz
       - uses: actions/upload-artifact@v4
         with:
           name: coolray-sx11-widget-debug
