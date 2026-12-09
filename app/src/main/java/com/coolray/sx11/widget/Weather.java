@@ -28,8 +28,8 @@ final class Weather {
         SharedPreferences cache=c.getSharedPreferences(ya?"weather_yandex":"weather_open",0);
         String query=p.getString("city","");
         long nowMs=System.currentTimeMillis();
-        int interval=p.getInt(ya?"ya_interval":"open_interval",ya?60:30);
-        if(!force && (!cache.contains("query")||matches(c,cache,query)) && nowMs>=cache.getLong("attempt",0) && nowMs-cache.getLong("attempt",0)<(cache.contains("error")? (ya?60:5):interval)*60000L)return;
+        int interval=interval(p,ya);
+        if(!force && (!cache.contains("query")||matches(c,cache,query)) && nowMs>=cache.getLong("attempt",0) && nowMs-cache.getLong("attempt",0)<interval*60000L)return;
         cache.edit().putLong("attempt",nowMs).apply();
         String city=p.getString("city","");
         double lat,lon;
@@ -73,6 +73,12 @@ final class Weather {
         String desc=code==0?"Ясно":code<=2?"Переменная облачность":code==3?"Пасмурно":code<=48?"Туман":code<=57?"Морось":code<=67?"Дождь":code<=77?"Снег":code<=82?"Ливень":code<=86?"Снегопад":"Гроза";
         cache.edit().putString("query",query).putString("lat",Double.toString(lat)).putString("lon",Double.toString(lon)).putString("hourly",hourly.toString()).putString("temp",Math.round(j.getDouble("temperature_2m"))+"°").putString("desc",desc).putString("place",city).putString("feels","Ощущается "+Math.round(j.getDouble("apparent_temperature"))+"°").putString("icon",WeatherIcon.open(code,j.optInt("is_day",1)==1)).putString("source","Open-Meteo.com").putLong("updated",System.currentTimeMillis()).remove("error").apply();
     }
+    static final int[] INTERVALS={120,180,240,300,360,720,1440};
+    static int interval(SharedPreferences p,boolean ya){
+        int n=p.getInt(ya?"ya_interval":"open_interval",120);
+        for(int v:INTERVALS)if(v==n)return v;
+        return 120;
+    }
     static boolean enabled(SharedPreferences p){return p.getBoolean("ya_enabled",!p.getString("key","").isEmpty());}
     static String description(int code){return code==0?"Ясно":code<=2?"Переменная облачность":code==3?"Пасмурно":code<=48?"Туман":code<=57?"Морось":code<=67?"Дождь":code<=77?"Снег":code<=82?"Ливень":code<=86?"Снегопад":"Гроза";}
     static boolean matches(Context c,SharedPreferences a,String query){
@@ -94,7 +100,7 @@ final class Weather {
         for(SharedPreferences a:new SharedPreferences[]{y,o}){
             if(a==y&&!enabled(p))continue;
             long age=now-a.getLong("updated",0);
-            if(matches(c,a,query)&&a.contains("temp")&&!a.contains("error")&&age>=0&&age<p.getInt(a==y?"ya_interval":"open_interval",a==y?60:30)*60000L)
+            if(matches(c,a,query)&&a.contains("temp")&&!a.contains("error")&&age>=0&&age<interval(p,a==y)*60000L)
                 return new String[]{a.getString("temp","—°"),a.getString("place",query),a.getString("desc",""),a.getString("feels",""),a.getString("icon","")};
         }
         if(matches(c,o,query))try{
