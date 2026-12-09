@@ -36,7 +36,7 @@ final class OfflineCities {
     private static String lookup(double lat,double lon,Context c){
         Result r=last;if(same(r,lat,lon))return r.name;
         String name="";float best=25000;float[] d=new float[1];
-        try(DataInputStream in=new DataInputStream(new BufferedInputStream(new GZIPInputStream(c.getAssets().open("geonames.bin.gz")),32768))){
+        try(DataInputStream in=new DataInputStream(new BufferedInputStream(new GZIPInputStream(c.getAssets().open("geonames.dat")),32768))){
             int n=in.readInt();if(n<1000||n>2000000)throw new IOException("Invalid GeoNames count");
             byte[] buf=new byte[65535];
             for(int i=0;i<n;i++){
