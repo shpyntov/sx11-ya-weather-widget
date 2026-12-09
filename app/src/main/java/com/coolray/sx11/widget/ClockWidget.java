@@ -11,12 +11,12 @@ public class ClockWidget extends AppWidgetProvider {
         super.onReceive(context,intent);
         if("android.net.conn.CONNECTIVITY_CHANGE".equals(intent.getAction())){
             refresh(context);
-            if(AppWidgetManager.getInstance(context).getAppWidgetIds(new ComponentName(context,ClockWidget.class)).length>0)Weather.request(context,false);
+            if(AppWidgetManager.getInstance(context).getAppWidgetIds(new ComponentName(context,ClockWidget.class)).length>0)RefreshService.schedule(context);
         }
     }
     @Override public void onUpdate(Context context, AppWidgetManager manager, int[] ids) {
         update(context, manager, ids);
-        Weather.request(context, false);
+        RefreshService.schedule(context);
     }
     static void refresh(Context context) {
         AppWidgetManager manager = AppWidgetManager.getInstance(context);
@@ -25,12 +25,13 @@ public class ClockWidget extends AppWidgetProvider {
     private static void update(Context context, AppWidgetManager manager, int[] ids) {
         if (ids.length == 0) return;
         android.graphics.Bitmap bitmap = GlassHighlight.create(context);
+        String[] weather=Weather.display(context);
+        android.graphics.Bitmap icon=WeatherIcon.create(weather[4]);
         for (int id : ids) {
             RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.clock_widget);
             views.setImageViewBitmap(R.id.glass_highlight, bitmap);
-            String[] weather=Weather.display(context);
             views.setViewVisibility(R.id.weather_icon,weather[4].isEmpty()?android.view.View.GONE:android.view.View.VISIBLE);
-            views.setImageViewBitmap(R.id.weather_icon,WeatherIcon.create(weather[4]));
+            views.setImageViewBitmap(R.id.weather_icon,icon);
             views.setTextViewText(R.id.weather_temp,weather[0]);
             views.setTextViewText(R.id.weather_place,weather[1]);
             views.setTextViewText(R.id.weather_status,weather[2]);
