@@ -71,6 +71,7 @@ final class Weather {
         throw new IOException("Нет координат. Проверьте GPS и разрешение геолокации");
     }
     static final java.util.concurrent.ExecutorService names=java.util.concurrent.Executors.newSingleThreadExecutor();
+    static final java.util.concurrent.ExecutorService systemNames=java.util.concurrent.Executors.newSingleThreadExecutor();
     static final java.util.concurrent.atomic.AtomicBoolean naming=new java.util.concurrent.atomic.AtomicBoolean();
     static boolean near(double lat,double lon,String a,String b){
         try{float[] d=new float[1];Location.distanceBetween(lat,lon,Double.parseDouble(a),Double.parseDouble(b),d);return d[0]<=3000;}catch(Exception e){return false;}
@@ -94,15 +95,14 @@ final class Weather {
         names.execute(()->{
             String name="",source="Android Geocoder";
             try{
-                try{
-                    if(Geocoder.isPresent()){
-                        java.util.List<Address> list=new Geocoder(c,new Locale("ru")).getFromLocation(lat,lon,1);
-                        if(list!=null&&!list.isEmpty()){
-                            Address a=list.get(0);name=a.getLocality();
-                            if(name==null||name.isEmpty())name=a.getSubAdminArea();
-                        }
-                    }
-                }catch(Exception ignored){}
+                java.util.concurrent.Future<String> lookup=systemNames.submit(()->{
+                    if(!Geocoder.isPresent())return "";
+                    java.util.List<Address> list=new Geocoder(c,new Locale("ru")).getFromLocation(lat,lon,1);
+                    if(list==null||list.isEmpty())return "";
+                    String n=list.get(0).getLocality();
+                    return n==null?"":n;
+                });
+                try{name=lookup.get(5,java.util.concurrent.TimeUnit.SECONDS);}catch(Exception e){lookup.cancel(true);}
                 if(name==null||name.isEmpty()){
                     source="BigDataCloud";
                     JSONObject j=get(String.format(Locale.US,"https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=%.5f&longitude=%.5f&localityLanguage=ru",lat,lon));
@@ -161,7 +161,7 @@ final class Weather {
             String[] codes={"clear","partly-cloudy","cloudy","overcast","drizzle","light-rain","rain","moderate-rain","heavy-rain","continuous-heavy-rain","showers","wet-snow","light-snow","snow","snow-showers","hail","thunderstorm","thunderstorm-with-rain","thunderstorm-with-hail"};
             String[] names={"Ясно","Малооблачно","Облачно","Пасмурно","Морось","Небольшой дождь","Дождь","Умеренный дождь","Сильный дождь","Сильный дождь","Ливень","Мокрый снег","Небольшой снег","Снег","Снегопад","Град","Гроза","Гроза с дождём","Гроза с градом"};
             String desc="Нет описания"; for(int i=0;i<codes.length;i++)if(codes[i].equals(condition))desc=names[i];
-            cache.edit().putString("query",query).putString("lat",Double.toString(lat)).putString("lon",Double.toString(lon)).putString("temp",fact.getInt("temp")+"°").putString("desc",desc).putString("place",city).putString("feels","Ощущается "+fact.getInt("feels_like")+"°").putString("icon",WeatherIcon.yandex(condition,!fact.optString("daytime","d").equals("n"))).putString("source","Яндекс Погода").putLong("updated",now).remove("error").apply();
+            cache.edit().putString("query",query).putString("lat",Double.toString(lat)).putString("lon",Double.toString(lon)).putString("temp",fact.getInt("temp")+"°").putString("desc",desc).putString("place",query.isEmpty()?cachedName(c,lat,lon):city).putString("feels","Ощущается "+fact.getInt("feels_like")+"°").putString("icon",WeatherIcon.yandex(condition,!fact.optString("daytime","d").equals("n"))).putString("source","Яндекс Погода").putLong("updated",now).remove("error").apply();
             return;
         }
         archive(c,cache);
@@ -170,7 +170,7 @@ final class Weather {
         JSONObject hourly=j.getJSONObject("hourly"); j=j.getJSONObject("current");
         int code=j.getInt("weather_code");
         String desc=code==0?"Ясно":code<=2?"Переменная облачность":code==3?"Пасмурно":code<=48?"Туман":code<=57?"Морось":code<=67?"Дождь":code<=77?"Снег":code<=82?"Ливень":code<=86?"Снегопад":"Гроза";
-        cache.edit().putString("query",query).putString("lat",Double.toString(lat)).putString("lon",Double.toString(lon)).putString("hourly",hourly.toString()).putString("temp",Math.round(j.getDouble("temperature_2m"))+"°").putString("desc",desc).putString("place",city).putString("feels","Ощущается "+Math.round(j.getDouble("apparent_temperature"))+"°").putString("icon",WeatherIcon.open(code,j.optInt("is_day",1)==1)).putString("source","Open-Meteo.com").putLong("updated",System.currentTimeMillis()).remove("error").apply();
+        cache.edit().putString("query",query).putString("lat",Double.toString(lat)).putString("lon",Double.toString(lon)).putString("hourly",hourly.toString()).putString("temp",Math.round(j.getDouble("temperature_2m"))+"°").putString("desc",desc).putString("place",query.isEmpty()?cachedName(c,lat,lon):city).putString("feels","Ощущается "+Math.round(j.getDouble("apparent_temperature"))+"°").putString("icon",WeatherIcon.open(code,j.optInt("is_day",1)==1)).putString("source","Open-Meteo.com").putLong("updated",System.currentTimeMillis()).remove("error").apply();
         archive(c,cache);
     }
     static final int[] INTERVALS={120,180,360,720,1440};
@@ -283,7 +283,10 @@ final class Weather {
         }
         if(!force&&!queued.compareAndSet(false,true))return;
         worker.execute(()->{
-            try{for(boolean ya:new boolean[]{true,false}){
+            try{
+                SharedPreferences config=prefs(app);
+                if(config.getString("city","").isEmpty()&&config.contains("gps_lat"))try{resolveName(app,Double.parseDouble(config.getString("gps_lat","")),Double.parseDouble(config.getString("gps_lon","")));}catch(Exception ignored){}
+                for(boolean ya:new boolean[]{true,false}){
                 if(ya&&!enabled(prefs(app)))continue;
                 SharedPreferences cache=app.getSharedPreferences(ya?"weather_yandex":"weather_open",0);
                 try{fetch(app,force,ya);}catch(Exception e){cache.edit().putString("error",e.getMessage()==null?"Ошибка сети":e.getMessage()).apply();}
