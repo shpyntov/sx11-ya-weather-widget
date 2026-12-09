@@ -73,13 +73,35 @@ public class MainActivity extends Activity {
             shineBar.setProgress(GlassHighlight.DEFAULT_SHINE);
             render();
         });
-        TextView weatherTitle = new TextView(this); weatherTitle.setText("Погода · Open-Meteo"); weatherTitle.setTextSize(22); root.addView(weatherTitle);
-        EditText city = new EditText(this); city.setSingleLine(true); city.setHint("Город (пусто — GPS)"); city.setText(Weather.prefs(this).getString("city","")); root.addView(city);
-        Button weatherSave = new Button(this); weatherSave.setText("Обновить погоду"); root.addView(weatherSave);
-        weatherSave.setOnClickListener(v -> {
-            Weather.prefs(this).edit().putString("city",city.getText().toString().trim()).apply();
-            Weather.request(this,true);
-            Toast.makeText(this,"Запрос погоды отправлен",Toast.LENGTH_SHORT).show();
+        TextView weatherTitle = new TextView(this); weatherTitle.setText("Настройки погоды"); weatherTitle.setTextSize(22); root.addView(weatherTitle);
+        SharedPreferences wp=Weather.prefs(this);
+        RadioGroup providers=new RadioGroup(this); root.addView(providers);
+        RadioButton open=new RadioButton(this); open.setId(1001); open.setText("Open-Meteo (без ключа)"); providers.addView(open);
+        RadioButton ya=new RadioButton(this); ya.setId(1002); ya.setText("Яндекс Погода"); providers.addView(ya);
+        EditText key=new EditText(this); key.setSingleLine(true); key.setHint("API-ключ Яндекса"); key.setInputType(129); key.setText(wp.getString("key","")); root.addView(key);
+        CheckBox show=new CheckBox(this); show.setText("Показать ключ"); root.addView(show); show.setOnCheckedChangeListener((v,on)->key.setInputType(on?145:129));
+        EditText city=new EditText(this); city.setSingleLine(true); city.setHint("Город (пусто — GPS)"); city.setText(wp.getString("city","")); root.addView(city);
+        TextView intervalLabel=new TextView(this); intervalLabel.setText("Интервал обновления"); root.addView(intervalLabel);
+        Spinner interval=new Spinner(this); root.addView(interval);
+        providers.setOnCheckedChangeListener((g,id)->{
+            boolean y=id==1002; key.setVisibility(y?View.VISIBLE:View.GONE); show.setVisibility(y?View.VISIBLE:View.GONE);
+            String[] choices=y?new String[]{"60 минут","120 минут"}:new String[]{"30 минут","60 минут","120 минут"};
+            interval.setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,choices));
+            int n=wp.getInt("interval",60); interval.setSelection(y?(n==120?1:0):(n==120?2:n==30?0:1));
+        });
+        providers.check(wp.getString("provider","open").equals("yandex")?1002:1001);
+        TextView status=new TextView(this); root.addView(status);
+        Button weatherSave=new Button(this); weatherSave.setText("Сохранить и проверить подключение"); root.addView(weatherSave);
+        weatherSave.setOnClickListener(v->{
+            boolean y=providers.getCheckedRadioButtonId()==1002;
+            String k=key.getText().toString().trim(), name=city.getText().toString().trim(), provider=y?"yandex":"open";
+            if(y&&k.isEmpty()){key.setError("Введите ключ");return;}
+            int minutes=Integer.parseInt(interval.getSelectedItem().toString().split(" ")[0]);
+            SharedPreferences.Editor e=wp.edit();
+            if(!provider.equals(wp.getString("provider","open"))||!name.equals(wp.getString("city",""))||!k.equals(wp.getString("key","")))e.remove("temp").remove("desc").remove("feels").remove("place").remove("source").remove("updated");
+            e.putString("provider",provider).putString("key",k).putString("city",name).putInt("interval",minutes).apply();
+            weatherSave.setEnabled(false); status.setText("Проверяем подключение…");
+            Weather.request(this,true,()->{weatherSave.setEnabled(true);status.setText(wp.contains("error")?"Ошибка: "+wp.getString("error",""):"Подключено: "+wp.getString("place","")+" "+wp.getString("temp",""));});
         });
         render();
     }
