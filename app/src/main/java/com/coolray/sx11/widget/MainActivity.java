@@ -73,6 +73,14 @@ public class MainActivity extends Activity {
             shineBar.setProgress(GlassHighlight.DEFAULT_SHINE);
             render();
         });
+        TextView weatherTitle = new TextView(this); weatherTitle.setText("Погода · Open-Meteo"); weatherTitle.setTextSize(22); root.addView(weatherTitle);
+        EditText city = new EditText(this); city.setSingleLine(true); city.setHint("Город (пусто — GPS)"); city.setText(Weather.prefs(this).getString("city","")); root.addView(city);
+        Button weatherSave = new Button(this); weatherSave.setText("Обновить погоду"); root.addView(weatherSave);
+        weatherSave.setOnClickListener(v -> {
+            Weather.prefs(this).edit().putString("city",city.getText().toString().trim()).apply();
+            Weather.request(this,true);
+            Toast.makeText(this,"Запрос погоды отправлен",Toast.LENGTH_SHORT).show();
+        });
         render();
     }
     private void preset(LinearLayout row, String name, int value) {
