@@ -90,6 +90,7 @@ public class MainActivity extends Activity {
             int n=wp.getInt("interval",60); interval.setSelection(y?(n==120?1:0):(n==120?2:n==30?0:1));
         });
         providers.check(wp.getString("provider","open").equals("yandex")?1002:1001);
+        TextView attribution=new TextView(this); attribution.setText("Источники данных: Open-Meteo.com / Яндекс Погода"); root.addView(attribution);
         TextView status=new TextView(this); root.addView(status);
         Button weatherSave=new Button(this); weatherSave.setText("Сохранить и проверить подключение"); root.addView(weatherSave);
         weatherSave.setOnClickListener(v->{
