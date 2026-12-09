@@ -23,13 +23,53 @@ final class Weather {
             try { StringBuilder b=new StringBuilder(); String line; while((line=r.readLine())!=null) b.append(line); return new JSONObject(b.toString()); } finally {r.close();}
         } finally {h.disconnect();}
     }
+    static Location locate(Context c) throws Exception {
+        SharedPreferences p=prefs(c);
+        LocationManager m=(LocationManager)c.getSystemService(Context.LOCATION_SERVICE);
+        Location best=null;
+        java.util.List<String> providers=m.getProviders(true);
+        for(String provider:providers){
+            Location l=m.getLastKnownLocation(provider);
+            if(l!=null&&(best==null||l.getTime()>best.getTime()))best=l;
+        }
+        if(best==null||System.currentTimeMillis()-best.getTime()>300000L){
+            final java.util.concurrent.CountDownLatch latch=new java.util.concurrent.CountDownLatch(1);
+            final java.util.concurrent.atomic.AtomicReference<Location> result=new java.util.concurrent.atomic.AtomicReference<>();
+            LocationListener listener=new LocationListener(){
+                public void onLocationChanged(Location l){result.set(l);latch.countDown();}
+                public void onProviderEnabled(String provider){}
+                public void onProviderDisabled(String provider){}
+                public void onStatusChanged(String provider,int status,android.os.Bundle extras){}
+            };
+            boolean registered=false;
+            try{
+                for(String provider:new String[]{LocationManager.GPS_PROVIDER,LocationManager.NETWORK_PROVIDER}){
+                    if(!providers.contains(provider))continue;
+                    try{m.requestLocationUpdates(provider,0,0,listener,android.os.Looper.getMainLooper());registered=true;}catch(IllegalArgumentException ignored){}
+                }
+                if(registered)latch.await(45,java.util.concurrent.TimeUnit.SECONDS);
+                if(result.get()!=null)best=result.get();
+            }finally{m.removeUpdates(listener);}
+        }
+        if(best!=null){
+            p.edit().putString("gps_lat",Double.toString(best.getLatitude())).putString("gps_lon",Double.toString(best.getLongitude())).putLong("gps_time",best.getTime()).apply();
+            return best;
+        }
+        if(p.contains("gps_lat")&&p.contains("gps_lon")){
+            Location saved=new Location("saved");
+            saved.setLatitude(Double.parseDouble(p.getString("gps_lat","0")));
+            saved.setLongitude(Double.parseDouble(p.getString("gps_lon","0")));
+            saved.setTime(p.getLong("gps_time",0));return saved;
+        }
+        throw new IOException("Нет координат. Проверьте GPS и разрешение геолокации");
+    }
     static synchronized void fetch(Context c, boolean force, boolean ya) throws Exception {
         SharedPreferences p=prefs(c);
         SharedPreferences cache=c.getSharedPreferences(ya?"weather_yandex":"weather_open",0);
         String query=p.getString("city","");
         long nowMs=System.currentTimeMillis();
         int interval=interval(p,ya);
-        if(!force && (!cache.contains("query")||matches(c,cache,query)) && nowMs>=cache.getLong("attempt",0) && nowMs-cache.getLong("attempt",0)<interval*60000L)return;
+        if(!force && (!cache.contains("query")||matches(c,cache,query)) && nowMs>=cache.getLong("attempt",0) && nowMs-cache.getLong("attempt",0)<(query.isEmpty()&&!p.contains("gps_lat")?5:interval)*60000L)return;
         cache.edit().putLong("attempt",nowMs).apply();
         String city=p.getString("city","");
         double lat,lon;
@@ -40,10 +80,7 @@ final class Weather {
             lat=j.getDouble("latitude");lon=j.getDouble("longitude");
             p.edit().putString("geo_query",city).putString("geo_lat",Double.toString(lat)).putString("geo_lon",Double.toString(lon)).putString("geo_name",j.getString("name")).apply();city=j.getString("name");
         } else {
-            LocationManager m=(LocationManager)c.getSystemService(Context.LOCATION_SERVICE);
-            Location best=null;
-            for(String provider:m.getProviders(true)){ Location l=m.getLastKnownLocation(provider); if(l!=null&&(best==null||l.getTime()>best.getTime()))best=l; }
-            if(best==null)throw new IOException("Нет координат GPS. Укажите город");
+            Location best=locate(c);
             lat=best.getLatitude();lon=best.getLongitude();city="GPS";
         }
         final String requestKey=p.getString("key","");
