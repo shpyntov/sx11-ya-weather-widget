@@ -32,7 +32,7 @@ final class WeatherHttp {
         String phase="соединение / DNS / TLS";
         int status=-1;
         javax.net.ssl.HttpsURLConnection h=(javax.net.ssl.HttpsURLConnection)target.openConnection();
-        h.setRequestProperty("User-Agent","SX11WeatherWidget/0.6.1 (https://github.com/shpyntov/sx11-ya-weather-widget)");
+        h.setRequestProperty("User-Agent","SX11WeatherWidget/0.6.2 (https://github.com/shpyntov/sx11-ya-weather-widget)");
         if(key!=null)h.setRequestProperty("X-Yandex-Weather-Key",key);
         h.setInstanceFollowRedirects(false);
         h.setConnectTimeout(30000);h.setReadTimeout(30000);
@@ -41,7 +41,7 @@ final class WeatherHttp {
                 phase="инициализация Conscrypt TLS 1.2";
                 h.setSSLSocketFactory(CompatibleTls.factory());
             }
-            phase=android.os.Build.VERSION.SDK_INT<=19?"Conscrypt / DNS / TLS 1.2":"системный HTTPS / DNS / TLS";
+            phase=android.os.Build.VERSION.SDK_INT<=19?"Conscrypt + Mozilla CA / DNS / TLS 1.2":"системный HTTPS / DNS / TLS";
             status=h.getResponseCode();
             if(status!=200)throw new IOException(status==401||status==403?"Проверьте ключ и тариф":status==429?"Лимит API":"Ошибка HTTP");
             phase="чтение ответа";
