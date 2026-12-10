@@ -4,13 +4,21 @@ import java.security.*;
 import org.conscrypt.Conscrypt;
 final class CompatibleTls {
     private static SSLSocketFactory factory;
-    static synchronized SSLSocketFactory factory() throws GeneralSecurityException {
+    static synchronized SSLSocketFactory factory() throws GeneralSecurityException, java.io.IOException {
         if(factory==null){
             if(!Conscrypt.isAvailable())throw new SSLExceptionWrapper("Conscrypt unavailable");
             TrustManagerFactory trust=TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm());
             trust.init((KeyStore)null);
-            SSLContext context=SSLContext.getInstance("TLS",Conscrypt.newProvider());
-            context.init(null,trust.getTrustManagers(),null);
+            java.security.Provider provider=Conscrypt.newProvider();
+            KeyStore roots;
+            try(java.io.InputStream pem=CompatibleTls.class.getResourceAsStream("/mozilla-ca.pem")){
+                if(pem==null)throw new java.io.IOException("Mozilla CA bundle missing");
+                roots=TrustedRoots.load(pem,TrustedRoots.manager(trust).getAcceptedIssuers());
+            }
+            TrustManagerFactory combined=TrustManagerFactory.getInstance("PKIX",provider);
+            combined.init(roots);
+            SSLContext context=SSLContext.getInstance("TLS",provider);
+            context.init(null,new TrustManager[]{TrustedRoots.manager(combined)},null);
             factory=new LegacyTls(context.getSocketFactory());
         }
         return factory;
