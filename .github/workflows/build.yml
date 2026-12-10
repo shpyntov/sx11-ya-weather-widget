@@ -44,15 +44,18 @@ jobs:
           exit "$failed"
       - name: Build debug APK
         run: gradle --no-daemon :app:assembleDebug
-      - name: Verify lightweight APK
+      - name: Verify APK compatibility and native provider
         run: |
           python3 - <<'PY'
           import zipfile, pathlib
           apk = pathlib.Path('app/build/outputs/apk/debug/app-debug.apk')
           with zipfile.ZipFile(apk) as z:
               assert not any('geonames' in n.lower() for n in z.namelist())
+              for abi in ('armeabi-v7a','arm64-v8a','x86','x86_64'):
+                  assert any(n.startswith('lib/'+abi+'/') and 'conscrypt' in n for n in z.namelist()), abi
           print('APK bytes:', apk.stat().st_size)
           PY
+          "$ANDROID_HOME/build-tools/34.0.0/aapt" dump badging app/build/outputs/apk/debug/app-debug.apk | grep "sdkVersion:'18'"
       - uses: actions/upload-artifact@v4
         with:
           name: coolray-sx11-widget-debug
