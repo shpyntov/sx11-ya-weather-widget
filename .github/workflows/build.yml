@@ -33,13 +33,17 @@ jobs:
         run: |
           javac -d /tmp/sx11-tests app/src/main/java/com/coolray/sx11/widget/LegacyTls.java tests/LegacyTlsTest.java
           java -cp /tmp/sx11-tests com.coolray.sx11.widget.LegacyTlsTest
+      - name: Test Mozilla trust store
+        run: |
+          javac -d /tmp/sx11-tests app/src/main/java/com/coolray/sx11/widget/TrustedRoots.java tests/TrustedRootsTest.java
+          java -cp /tmp/sx11-tests com.coolray.sx11.widget.TrustedRootsTest app/src/main/resources/mozilla-ca.pem
       - name: Check public TLS 1.2 endpoints
         continue-on-error: true
         run: |
           failed=0
           for host in api.open-meteo.com geocoding-api.open-meteo.com api.weather.yandex.ru nominatim.openstreetmap.org api.bigdatacloud.net; do
             echo "Checking $host"
-            timeout 20 openssl s_client -connect "$host:443" -servername "$host" -tls1_2 -verify_hostname "$host" -verify_return_error -brief </dev/null || failed=1
+            timeout 20 openssl s_client -connect "$host:443" -servername "$host" -tls1_2 -CAfile app/src/main/resources/mozilla-ca.pem -no-CApath -no-CAstore -verify_hostname "$host" -verify_return_error -brief </dev/null || failed=1
           done
           exit "$failed"
       - name: Build debug APK
@@ -50,6 +54,7 @@ jobs:
           import zipfile, pathlib
           apk = pathlib.Path('app/build/outputs/apk/debug/app-debug.apk')
           with zipfile.ZipFile(apk) as z:
+              assert z.read('mozilla-ca.pem') == pathlib.Path('app/src/main/resources/mozilla-ca.pem').read_bytes()
               assert not any('geonames' in n.lower() for n in z.namelist())
               for abi in ('armeabi-v7a','arm64-v8a','x86','x86_64'):
                   assert any(n.startswith('lib/'+abi+'/') and 'conscrypt' in n for n in z.namelist()), abi
