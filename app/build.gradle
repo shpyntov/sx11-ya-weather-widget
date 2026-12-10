@@ -6,8 +6,8 @@ android {
         applicationId 'com.coolray.sx11.widget'
         minSdk 18
         targetSdk 32
-        versionCode 23
-        versionName '0.6.0'
+        versionCode 24
+        versionName '0.6.1'
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_1_8
@@ -23,3 +23,5 @@ iconPng.bytes = java.util.Base64.getMimeDecoder().decode(file("icon.png.base64")
 android.sourceSets.main.res.srcDir(iconRes)
 
 
+
+dependencies { implementation 'org.conscrypt:conscrypt-android:2.5.2' }
