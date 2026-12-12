@@ -109,7 +109,17 @@ public class MainActivity extends Activity {
         TextView diagnostic=new TextView(this); root.addView(diagnostic);
         diagnostic.setText(Weather.diagnostics(this));
         Button diagnosticRefresh=new Button(this); diagnosticRefresh.setText("Обновить диагностику GPS"); root.addView(diagnosticRefresh);
-        diagnosticRefresh.setOnClickListener(v->diagnostic.setText(Weather.diagnostics(this)));
+        diagnosticRefresh.setOnClickListener(v->{
+            if(android.os.Build.VERSION.SDK_INT>=23&&checkSelfPermission(android.Manifest.permission.ACCESS_COARSE_LOCATION)!=android.content.pm.PackageManager.PERMISSION_GRANTED){pendingLocationSave=diagnosticRefresh;requestPermissions(new String[]{android.Manifest.permission.ACCESS_FINE_LOCATION,android.Manifest.permission.ACCESS_COARSE_LOCATION},71);return;}
+            diagnosticRefresh.setEnabled(false); diagnostic.setText("Проверяем все поставщики координат…");
+            new Thread(()->{
+                String result;
+                try{android.location.Location l=LocationProvider.locate(getApplicationContext(),false);result="Проверка GPS: "+l.getLatitude()+", "+l.getLongitude()+" ("+l.getProvider()+")";}
+                catch(Exception e){result="Проверка GPS: "+e.getClass().getSimpleName()+": "+e.getMessage();}
+                final String message=result;
+                runOnUiThread(()->{if(!isFinishing()){diagnostic.setText(message+"\n"+Weather.diagnostics(this));diagnosticRefresh.setEnabled(true);}});
+            },"location-diagnostics").start();
+        });
         Button weatherSave=new Button(this); weatherSave.setText("Сохранить и проверить подключение"); root.addView(weatherSave);
         weatherSave.setOnClickListener(v->{
             boolean y=ya.isChecked();
