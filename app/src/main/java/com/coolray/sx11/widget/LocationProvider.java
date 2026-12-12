@@ -56,6 +56,11 @@ final class LocationProvider {
    p.edit().putString("gps_report",report.toString()).apply();
   }
   Location result; synchronized(lock){result=best[0];}
+  if(!valid(result)&&p.getBoolean("wifi_location",false)){
+   try{result=WifiLocation.locate(c,report);if(!p.getBoolean("wifi_location",false)){result=null;throw new IOException("Wi-Fi геолокация отключена");}report.append("beaconDB: OK; точность "+result.getAccuracy()+" м\n");}
+   catch(Exception e){report.append("beaconDB: ").append(e.getClass().getSimpleName()).append(": ").append(e.getMessage()).append("\n");}
+   p.edit().putString("gps_report",report.toString()).apply();
+  }
   if(!valid(result)){
    if(!p.getBoolean("ip_location",false))throw new IOException("Нет свежих координат; IP-геолокация отключена");
    if(c.checkCallingOrSelfPermission(android.Manifest.permission.ACCESS_COARSE_LOCATION)!=android.content.pm.PackageManager.PERMISSION_GRANTED)throw new IOException("Нет разрешения геолокации");
