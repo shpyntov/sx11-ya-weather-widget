@@ -34,9 +34,8 @@ final class LocationProvider {
     try{
      boolean enabled=m.isProviderEnabled(provider);
      Location cached=m.getLastKnownLocation(provider);
-     states.put(provider,(enabled?"вкл":"выкл")+"; "+detail(cached));
+     synchronized(lock){states.put(provider,(enabled?"вкл":"выкл")+"; "+detail(cached));if(enabled)best[0]=choose(best[0],cached);}
      if(!enabled)continue;
-     best[0]=choose(best[0],cached);
      LocationListener listener=new LocationListener(){
       public void onLocationChanged(Location l){synchronized(lock){best[0]=choose(best[0],l);states.put(provider,"получено: "+detail(l));if(valid(l))arrived.countDown();}}
       public void onProviderEnabled(String name){}
@@ -48,7 +47,8 @@ final class LocationProvider {
      synchronized(lock){states.put(provider,states.get(provider)+"; подписка OK");}
     }catch(RuntimeException e){synchronized(lock){states.put(provider,e.getClass().getSimpleName()+": "+e.getMessage());}}
    }
-   if(!listeners.isEmpty())arrived.await(valid(best[0])?3:45,TimeUnit.SECONDS);
+   boolean cached; synchronized(lock){cached=valid(best[0]);}
+   if(!listeners.isEmpty())arrived.await(cached?3:45,TimeUnit.SECONDS);
   }finally{
    for(LocationListener listener:listeners)try{m.removeUpdates(listener);}catch(RuntimeException ignored){}
    synchronized(lock){for(Map.Entry<String,String> e:states.entrySet())report.append(e.getKey()).append(": ").append(e.getValue()).append('\n');}
