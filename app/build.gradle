@@ -6,8 +6,8 @@ android {
         applicationId 'com.coolray.sx11.widget'
         minSdk 18
         targetSdk 32
-        versionCode 25
-        versionName '0.6.2'
+        versionCode 26
+        versionName '0.6.3'
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_1_8
@@ -25,3 +25,14 @@ android.sourceSets.main.res.srcDir(iconRes)
 
 
 dependencies { implementation 'org.conscrypt:conscrypt-android:2.5.2' }
+
+def caDir = file("$buildDir/generated/caResources")
+def generateCa = tasks.register("generateCaBundle", Exec) {
+    inputs.file("src/main/resources/mozilla-ca.pem")
+    inputs.file("../scripts/build_ca_bundle.py")
+    outputs.file(new File(caDir, "mozilla-ca.derbundle"))
+    commandLine "python3", "../scripts/build_ca_bundle.py", "src/main/resources/mozilla-ca.pem", new File(caDir, "mozilla-ca.derbundle").absolutePath
+}
+android.sourceSets.main.resources.srcDir(caDir)
+android.packaging.resources.excludes.add("mozilla-ca.pem")
+tasks.named("preBuild").configure { dependsOn(generateCa) }
