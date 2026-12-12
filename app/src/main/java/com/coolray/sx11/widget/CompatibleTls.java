@@ -11,7 +11,7 @@ final class CompatibleTls {
             trust.init((KeyStore)null);
             java.security.Provider provider=Conscrypt.newProvider();
             KeyStore roots;
-            try(java.io.InputStream pem=CompatibleTls.class.getResourceAsStream("/mozilla-ca.pem")){
+            try(java.io.InputStream pem=CompatibleTls.class.getResourceAsStream("/mozilla-ca.derbundle")){
                 if(pem==null)throw new java.io.IOException("Mozilla CA bundle missing");
                 roots=TrustedRoots.load(pem,TrustedRoots.manager(trust).getAcceptedIssuers());
             }
