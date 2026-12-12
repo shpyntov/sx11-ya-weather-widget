@@ -19,7 +19,7 @@ final class WeatherHttp {
             if(i>0)out.append(" -> ");
             out.append(error.getClass().getSimpleName());
             // Only SSL causes are included; never print request URLs or API keys.
-            if(error instanceof javax.net.ssl.SSLException || error instanceof java.security.cert.CertificateException || error instanceof java.security.cert.CertPathValidatorException){
+            if(error instanceof java.security.NoSuchAlgorithmException || error instanceof javax.net.ssl.SSLException || error instanceof java.security.cert.CertificateException || error instanceof java.security.cert.CertPathValidatorException){
                 String m=error.getMessage();
                 if(m!=null)out.append(": ").append(m.replaceAll("[\\r\\n]+"," ").substring(0,Math.min(m.replaceAll("[\\r\\n]+"," ").length(),300)));
             }
@@ -32,7 +32,7 @@ final class WeatherHttp {
         String phase="соединение / DNS / TLS";
         int status=-1;
         javax.net.ssl.HttpsURLConnection h=(javax.net.ssl.HttpsURLConnection)target.openConnection();
-        h.setRequestProperty("User-Agent","SX11WeatherWidget/0.6.3 (https://github.com/shpyntov/sx11-ya-weather-widget)");
+        h.setRequestProperty("User-Agent","SX11WeatherWidget/0.6.4 (https://github.com/shpyntov/sx11-ya-weather-widget)");
         if(key!=null)h.setRequestProperty("X-Yandex-Weather-Key",key);
         h.setInstanceFollowRedirects(false);
         h.setConnectTimeout(30000);h.setReadTimeout(30000);
@@ -52,7 +52,7 @@ final class WeatherHttp {
                 phase="разбор JSON";return new JSONObject(b.toString());
             }finally{r.close();}
         }catch(Exception | LinkageError e){
-            throw new IOException(target.getHost()+": "+phase+"; "+diagnostic(e)+(status<0?"":"; HTTP "+status)+"; "+(SystemClock.elapsedRealtime()-start)+" мс",e);
+            throw new IOException(target.getHost()+": "+phase+"; "+(android.os.Build.VERSION.SDK_INT<=19?CompatibleTls.status()+"; ":"")+diagnostic(e)+(status<0?"":"; HTTP "+status)+"; "+(SystemClock.elapsedRealtime()-start)+" мс",e);
         }finally{h.disconnect();}
     }
 }
