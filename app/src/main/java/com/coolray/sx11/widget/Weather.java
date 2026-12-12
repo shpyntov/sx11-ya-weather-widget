@@ -135,16 +135,16 @@ final class Weather {
             String[] codes={"clear","partly-cloudy","cloudy","overcast","drizzle","light-rain","rain","moderate-rain","heavy-rain","continuous-heavy-rain","showers","wet-snow","light-snow","snow","snow-showers","hail","thunderstorm","thunderstorm-with-rain","thunderstorm-with-hail"};
             String[] names={"Ясно","Малооблачно","Облачно","Пасмурно","Морось","Небольшой дождь","Дождь","Умеренный дождь","Сильный дождь","Сильный дождь","Ливень","Мокрый снег","Небольшой снег","Снег","Снегопад","Град","Гроза","Гроза с дождём","Гроза с градом"};
             String desc="Нет описания"; for(int i=0;i<codes.length;i++)if(codes[i].equals(condition))desc=names[i];
-            cache.edit().putString("query",query).putString("lat",Double.toString(lat)).putString("lon",Double.toString(lon)).putString("temp",fact.getInt("temp")+"°").putString("desc",desc).putString("place",query.isEmpty()?cachedName(c,lat,lon):city).putString("feels","Ощущается "+fact.getInt("feels_like")+"°").putString("icon",WeatherIcon.yandex(condition,!fact.optString("daytime","d").equals("n"))).putString("source","Яндекс Погода").putLong("updated",now).remove("error").apply();
+            cache.edit().putString("query",query).putString("lat",Double.toString(lat)).putString("lon",Double.toString(lon)).putString("temp",fact.getInt("temp")+"°").putString("desc",desc).putString("place",query.isEmpty()?cachedName(c,lat,lon):city).remove("feels").putString("icon",WeatherIcon.yandex(condition,!fact.optString("daytime","d").equals("n"))).putString("source","Яндекс Погода").putLong("updated",now).remove("error").apply();
             return;
         }
         archive(c,cache);
-        JSONObject j=get(String.format(Locale.US,"https://api.open-meteo.com/v1/forecast?latitude=%.5f&longitude=%.5f&current=temperature_2m,apparent_temperature,weather_code,is_day&hourly=temperature_2m,apparent_temperature,weather_code,is_day&forecast_days=7&timeformat=unixtime",lat,lon));
+        JSONObject j=get(String.format(Locale.US,"https://api.open-meteo.com/v1/forecast?latitude=%.5f&longitude=%.5f&current=temperature_2m,apparent_temperature,weather_code,is_day&hourly=temperature_2m,apparent_temperature,weather_code,is_day&forecast_days=7&past_days=1&timezone=auto&timeformat=unixtime",lat,lon));
         if(!sameConfig(p,query,requestKey,expectedYa))return;
-        JSONObject hourly=j.getJSONObject("hourly"); j=j.getJSONObject("current");
+        String timezone=j.getString("timezone"); JSONObject hourly=j.getJSONObject("hourly"); j=j.getJSONObject("current");
         int code=j.getInt("weather_code");
         String desc=description(code);
-        cache.edit().putString("query",query).putString("lat",Double.toString(lat)).putString("lon",Double.toString(lon)).putString("hourly",hourly.toString()).putString("temp",Math.round(j.getDouble("temperature_2m"))+"°").putString("desc",desc).putString("place",query.isEmpty()?cachedName(c,lat,lon):city).putString("feels","Ощущается "+Math.round(j.getDouble("apparent_temperature"))+"°").putString("icon",WeatherIcon.open(code,j.optInt("is_day",1)==1)).putString("source","Open-Meteo.com").putLong("updated",System.currentTimeMillis()).remove("error").apply();
+        cache.edit().putString("query",query).putString("lat",Double.toString(lat)).putString("lon",Double.toString(lon)).putString("hourly",hourly.toString()).putString("timezone",timezone).putString("temp",Math.round(j.getDouble("temperature_2m"))+"°").putString("desc",desc).putString("place",query.isEmpty()?cachedName(c,lat,lon):city).remove("feels").putString("icon",WeatherIcon.open(code,j.optInt("is_day",1)==1)).putString("source","Open-Meteo.com").putLong("updated",System.currentTimeMillis()).remove("error").apply();
         archive(c,cache);
     }
     static boolean sameConfig(SharedPreferences p,String city,String key,boolean ya){return city.equals(p.getString("city",""))&&key.equals(p.getString("key",""))&&ya==enabled(p);}
@@ -226,16 +226,31 @@ final class Weather {
             JSONObject h=new JSONObject(entry.getString("hourly"));
             for(int i=0;i<t.length();i++){long start=t.getLong(i)*1000L;if(now>=start&&now<start+3600000L){
                 int code=h.getJSONArray("weather_code").getInt(i);
-                result=new String[]{Math.round(h.getJSONArray("temperature_2m").getDouble(i))+"°",query.isEmpty()?cachedName(c,entry.getDouble("lat"),entry.getDouble("lon")):query,description(code),"Ощущается "+Math.round(h.getJSONArray("apparent_temperature").getDouble(i))+"°",WeatherIcon.open(code,h.getJSONArray("is_day").getInt(i)==1)};
+                result=new String[]{Math.round(h.getJSONArray("temperature_2m").getDouble(i))+"°",query.isEmpty()?cachedName(c,entry.getDouble("lat"),entry.getDouble("lon")):query,description(code),night(h.toString(),entry.optString("timezone",""),now),WeatherIcon.open(code,h.getJSONArray("is_day").getInt(i)==1)};
                 nearest=d[0];break;
             }}
         }catch(Exception ignored){}
         return result;
     }
+    static boolean nearForecast(SharedPreferences a,SharedPreferences o){
+        return near(Double.parseDouble(a.getString("lat","NaN")),Double.parseDouble(a.getString("lon","NaN")),o.getString("lat","NaN"),o.getString("lon","NaN"));
+    }
+    static String night(String hourly,String zone,long now){
+        try{
+            JSONObject h=new JSONObject(hourly);JSONArray t=h.getJSONArray("time"),v=h.getJSONArray("temperature_2m");
+            if(t.length()!=v.length())return "";
+            long[] times=new long[t.length()];double[] temps=new double[t.length()];
+            for(int i=0;i<t.length();i++){times[i]=t.getLong(i);temps[i]=v.isNull(i)?Double.NaN:v.getDouble(i);}
+            return NightForecast.minimum(now,zone,times,temps);
+        }catch(Exception e){return "";}
+    }
+    static String[] cleanSnapshot(String[] snapshot){
+        String[] copy=snapshot.clone();if(!copy[3].startsWith("Ночью "))copy[3]="";return copy;
+    }
     static String[] display(Context c){
         String[] snapshot=cycleDisplay;
-        if(cycling&&snapshot!=null)return snapshot.clone();
-        if(prefs(c).getBoolean("cycle_pending",false)){String[] saved=WeatherSnapshot.load(c);if(saved!=null)return saved;}
+        if(cycling&&snapshot!=null)return cleanSnapshot(snapshot);
+        if(prefs(c).getBoolean("cycle_pending",false)){String[] saved=WeatherSnapshot.load(c);if(saved!=null)return cleanSnapshot(saved);}
         return displayLive(c);
     }
     private static String[] displayLive(Context c){
@@ -245,7 +260,7 @@ final class Weather {
             if(a==y&&!enabled(p))continue;
             long age=now-a.getLong("updated",0);
             if(matches(c,a,query)&&a.contains("temp")&&age>=0&&age<interval(p,a==y)*60000L)
-                return new String[]{a.getString("temp","—°"),query.isEmpty()?cachedName(c,Double.parseDouble(a.getString("lat","NaN")),Double.parseDouble(a.getString("lon","NaN"))):place(a.getString("place",query)),a.getString("desc",""),a.getString("feels",""),a.getString("icon","")};
+                return new String[]{a.getString("temp","—°"),query.isEmpty()?cachedName(c,Double.parseDouble(a.getString("lat","NaN")),Double.parseDouble(a.getString("lon","NaN"))):place(a.getString("place",query)),a.getString("desc",""),matches(c,o,query)&&nearForecast(a,o)?night(o.getString("hourly",""),o.getString("timezone",""),now):"",a.getString("icon","")};
         }
         if(matches(c,o,query))try{
             JSONObject h=new JSONObject(o.getString("hourly","")); JSONArray t=h.getJSONArray("time");
