@@ -102,6 +102,8 @@ public class MainActivity extends Activity {
         EditText city=new EditText(this); city.setSingleLine(true); city.setHint("Город (пусто — GPS)"); city.setText(wp.getString("city","")); root.addView(city);
         CheckBox wifiGeo=new CheckBox(this); wifiGeo.setText("Резервная геолокация по Wi-Fi (beaconDB)"); wifiGeo.setChecked(wp.getBoolean("wifi_location",false)); root.addView(wifiGeo);
         TextView wifiNotice=new TextView(this); wifiNotice.setText("При отсутствии GPS передаются BSSID и уровень сигнала до 20 видимых точек доступа в beaconDB через HTTPS. Имена сетей не передаются. Настройка применяется после сохранения."); root.addView(wifiNotice);
+        CheckBox mylnikov=new CheckBox(this); mylnikov.setText("Резерв Wi-Fi: Mylnikov (открытые данные)"); mylnikov.setChecked(wp.getBoolean("wifi_mylnikov",false)); root.addView(mylnikov);
+        TextView mylnikovNotice=new TextView(this); mylnikovNotice.setText("При сбое beaconDB те же BSSID и уровни сигнала передаются Mylnikov через HTTPS."); root.addView(mylnikovNotice);
         CheckBox ip=new CheckBox(this); ip.setText("Резервная геолокация по IP (приблизительно)"); ip.setChecked(wp.getBoolean("ip_location",false)); root.addView(ip);
         TextView ipNotice=new TextView(this); ipNotice.setText("При отсутствии GPS сервис GeoJS получит IP интернет-подключения. Через VPN и мобильную сеть город может быть неверным. Настройка применяется после сохранения."); root.addView(ipNotice);
         TextView intervalLabel=new TextView(this); intervalLabel.setText("Интервал обновления погоды"); root.addView(intervalLabel);
@@ -132,8 +134,8 @@ public class MainActivity extends Activity {
             if(y&&k.isEmpty()){key.setError("Введите ключ");return;}
             if(!name.equals(wp.getString("city",""))){getSharedPreferences("weather_open",0).edit().clear().apply();getSharedPreferences("weather_yandex",0).edit().clear().apply();}
             else if(!k.equals(wp.getString("key","")))getSharedPreferences("weather_yandex",0).edit().clear().apply();
-            if((!ip.isChecked()&&wp.getString("gps_provider","").startsWith("ip-geojs"))||(!wifiGeo.isChecked()&&wp.getString("gps_provider","").startsWith("wifi-beacondb")))wp.edit().remove("gps_lat").remove("gps_lon").remove("gps_time").remove("gps_checked").remove("gps_provider").apply();
-            wp.edit().putBoolean("wifi_location",wifiGeo.isChecked()).putBoolean("ip_location",ip.isChecked()).putBoolean("ya_enabled",y).putString("key",k).putString("city",name).putInt("interval",Weather.INTERVALS[interval.getSelectedItemPosition()]).remove("open_interval").remove("ya_interval").apply();
+            if((!mylnikov.isChecked()&&wp.getString("gps_provider","").startsWith("wifi-mylnikov"))||(!ip.isChecked()&&wp.getString("gps_provider","").startsWith("ip-geojs"))||(!wifiGeo.isChecked()&&wp.getString("gps_provider","").startsWith("wifi-")))wp.edit().remove("gps_lat").remove("gps_lon").remove("gps_time").remove("gps_checked").remove("gps_provider").apply();
+            wp.edit().putBoolean("wifi_mylnikov",mylnikov.isChecked()).putBoolean("wifi_location",wifiGeo.isChecked()).putBoolean("ip_location",ip.isChecked()).putBoolean("ya_enabled",y).putString("key",k).putString("city",name).putInt("interval",Weather.INTERVALS[interval.getSelectedItemPosition()]).remove("open_interval").remove("ya_interval").apply();
             ClockWidget.refresh(this);
             weatherSave.setEnabled(false); status.setText("Проверяем подключение…");
             Weather.request(this,true,()->{weatherSave.setEnabled(true);diagnostic.setText(Weather.diagnostics(this));status.setText("Open-Meteo: "+getSharedPreferences("weather_open",0).getString("error","OK")+"\nЯндекс: "+(y?getSharedPreferences("weather_yandex",0).getString("error","OK"):"выключен"));});
