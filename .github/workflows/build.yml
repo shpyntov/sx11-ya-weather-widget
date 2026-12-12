@@ -44,7 +44,14 @@ jobs:
           java -cp /tmp/sx11-tests com.coolray.sx11.widget.TrustedRootsTest /tmp/mozilla-ca.derbundle
       - name: Test Conscrypt PKIX
         run: |
-          curl --fail --silent --show-error --location --retry 2 https://repo.maven.apache.org/maven2/org/conscrypt/conscrypt-openjdk-uber/2.5.2/conscrypt-openjdk-uber-2.5.2.jar -o /tmp/conscrypt.jar
+          artifact=org/conscrypt/conscrypt-openjdk-uber/2.5.2/conscrypt-openjdk-uber-2.5.2.jar
+          for base in https://repo.maven.apache.org/maven2 https://repo1.maven.org/maven2 https://maven-central.storage-download.googleapis.com/maven2; do
+            if curl --fail --silent --show-error --location --retry 2 --retry-delay 5 --connect-timeout 15 --max-time 90 "$base/$artifact" -o /tmp/conscrypt.jar.tmp && jar tf /tmp/conscrypt.jar.tmp >/dev/null; then
+              mv /tmp/conscrypt.jar.tmp /tmp/conscrypt.jar
+              break
+            fi
+          done
+          test -s /tmp/conscrypt.jar
           javac -cp /tmp/conscrypt.jar -d /tmp/sx11-tests app/src/main/java/com/coolray/sx11/widget/{CompatibleTls,TrustedRoots,LegacyTls}.java tests/ConscryptTlsTest.java
           java -cp /tmp/sx11-tests:/tmp/conscrypt.jar com.coolray.sx11.widget.ConscryptTlsTest /tmp/mozilla-ca.derbundle
       - name: Check public TLS 1.2 endpoints
