@@ -139,7 +139,7 @@ final class Weather {
             return;
         }
         archive(c,cache);
-        JSONObject j=get(String.format(Locale.US,"https://api.open-meteo.com/v1/forecast?latitude=%.5f&longitude=%.5f&current=temperature_2m,apparent_temperature,weather_code,is_day&hourly=temperature_2m,apparent_temperature,weather_code,is_day&forecast_days=7&past_days=1&timezone=auto&timeformat=unixtime",lat,lon));
+        JSONObject j=get(String.format(Locale.US,"https://api.open-meteo.com/v1/forecast?latitude=%.5f&longitude=%.5f&current=temperature_2m,weather_code,is_day&hourly=temperature_2m,weather_code,is_day&forecast_days=7&past_days=1&timezone=auto&timeformat=unixtime",lat,lon));
         if(!sameConfig(p,query,requestKey,expectedYa))return;
         String timezone=j.getString("timezone"); JSONObject hourly=j.getJSONObject("hourly"); j=j.getJSONObject("current");
         int code=j.getInt("weather_code");
@@ -266,7 +266,7 @@ final class Weather {
             JSONObject h=new JSONObject(o.getString("hourly","")); JSONArray t=h.getJSONArray("time");
             for(int i=0;i<t.length();i++){long start=t.getLong(i)*1000L;if(now>=start&&now<start+3600000L){
                 int code=h.getJSONArray("weather_code").getInt(i);
-                return new String[]{Math.round(h.getJSONArray("temperature_2m").getDouble(i))+"°",query.isEmpty()?cachedName(c,Double.parseDouble(o.getString("lat","NaN")),Double.parseDouble(o.getString("lon","NaN"))):place(o.getString("place",query)),description(code),"Ощущается "+Math.round(h.getJSONArray("apparent_temperature").getDouble(i))+"°",WeatherIcon.open(code,h.getJSONArray("is_day").getInt(i)==1)};
+                return new String[]{Math.round(h.getJSONArray("temperature_2m").getDouble(i))+"°",query.isEmpty()?cachedName(c,Double.parseDouble(o.getString("lat","NaN")),Double.parseDouble(o.getString("lon","NaN"))):place(o.getString("place",query)),description(code),night(h.toString(),o.getString("timezone",""),now),WeatherIcon.open(code,h.getJSONArray("is_day").getInt(i)==1)};
             }}
         }catch(Exception ignored){}
         String[] backup=archived(c,query,now);
