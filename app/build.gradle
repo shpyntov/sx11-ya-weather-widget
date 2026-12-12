@@ -2,6 +2,8 @@ plugins { id 'com.android.application' }
 android {
     namespace 'com.coolray.sx11.widget'
     compileSdk 34
+    useLibrary 'android.test.runner'
+    useLibrary 'android.test.base'
     defaultConfig {
         applicationId 'com.coolray.sx11.widget'
         minSdk 18
