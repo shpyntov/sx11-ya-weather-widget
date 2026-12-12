@@ -4,22 +4,37 @@ import java.security.*;
 import org.conscrypt.Conscrypt;
 final class CompatibleTls {
     private static SSLSocketFactory factory;
+    private static volatile String status="TLS: не инициализирован";
+    static String status(){return status;}
+    static Provider provider() throws GeneralSecurityException {
+        if(!Conscrypt.isAvailable())throw new GeneralSecurityException("Conscrypt unavailable");
+        Provider p=Conscrypt.newProviderBuilder().provideTrustManager(true).build();
+        if(p.getService("TrustManagerFactory","PKIX")==null)throw new NoSuchAlgorithmException("Conscrypt TrustManagerFactory.PKIX");
+        return p;
+    }
+    static SSLSocketFactory create(Provider provider,KeyStore roots)throws GeneralSecurityException {
+        TrustManagerFactory combined=TrustManagerFactory.getInstance("PKIX",provider);
+        combined.init(roots);
+        SSLContext context=SSLContext.getInstance("TLSv1.2",provider);
+        context.init(null,new TrustManager[]{TrustedRoots.manager(combined)},null);
+        return new LegacyTls(context.getSocketFactory());
+    }
     static synchronized SSLSocketFactory factory() throws GeneralSecurityException, java.io.IOException {
         if(factory==null){
-            if(!Conscrypt.isAvailable())throw new SSLExceptionWrapper("Conscrypt unavailable");
+            status="TLS: системные CA";
             TrustManagerFactory trust=TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm());
             trust.init((KeyStore)null);
-            java.security.Provider provider=Conscrypt.newProvider();
+            status="TLS: регистрация PKIX";
+            Provider provider=provider();
+            status="TLS: загрузка DER";
             KeyStore roots;
             try(java.io.InputStream pem=CompatibleTls.class.getResourceAsStream("/mozilla-ca.derbundle")){
                 if(pem==null)throw new java.io.IOException("Mozilla CA bundle missing");
                 roots=TrustedRoots.load(pem,TrustedRoots.manager(trust).getAcceptedIssuers());
             }
-            TrustManagerFactory combined=TrustManagerFactory.getInstance("PKIX",provider);
-            combined.init(roots);
-            SSLContext context=SSLContext.getInstance("TLS",provider);
-            context.init(null,new TrustManager[]{TrustedRoots.manager(combined)},null);
-            factory=new LegacyTls(context.getSocketFactory());
+            status="TLS: DER OK; всего CA: "+roots.size()+"; PKIX / SSLContext";
+            factory=create(provider,roots);
+            status="TLS: Conscrypt PKIX OK; всего CA: "+roots.size();
         }
         return factory;
     }
