@@ -94,7 +94,7 @@ final class Weather {
     }
     static String diagnostics(Context c){
         SharedPreferences p=prefs(c);
-        return "Координаты: "+p.getString("gps_lat","—")+", "+p.getString("gps_lon","—")+"\nГород: "+(currentName(c).isEmpty()?"—":currentName(c))+"\nГеокодирование: "+p.getString("name_status","Не выполнялось")+"\n"+p.getString("name_report","");
+        return "Координаты: "+p.getString("gps_lat","—")+", "+p.getString("gps_lon","—")+"\nГород: "+(currentName(c).isEmpty()?"—":currentName(c))+"\nГеокодирование: "+p.getString("name_status","Не выполнялось")+"\n"+p.getString("name_report","")+"\nИсточник координат: "+p.getString("gps_provider","—")+"\n"+p.getString("gps_report","Проверка поставщиков не выполнялась");
     }
     static String place(String name){return "GPS".equals(name)?"":name;}
     static void fetch(Context c, boolean force, boolean ya, Location fix, String expectedQuery, String expectedKey, boolean expectedYa) throws Exception {
