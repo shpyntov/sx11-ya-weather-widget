@@ -9,8 +9,8 @@ android {
         minSdk 18
         testInstrumentationRunner 'android.test.InstrumentationTestRunner'
         targetSdk 32
-        versionCode 32
-        versionName '0.6.9'
+        versionCode 33
+        versionName '0.6.10'
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_1_8
