@@ -57,11 +57,18 @@ final class LocationProvider {
   }
   Location result; synchronized(lock){result=best[0];}
   if(!valid(result)&&p.getBoolean("wifi_location",false)){
-   try{result=WifiLocation.locate(c,report);if(!p.getBoolean("wifi_location",false)){result=null;throw new IOException("Wi-Fi геолокация отключена");}report.append("beaconDB: OK; точность "+result.getAccuracy()+" м\n");}
-   catch(Exception e){report.append("beaconDB: ").append(e.getClass().getSimpleName()).append(": ").append(e.getMessage()).append("\n");}
+   try{result=WifiLocation.locate(c,report);if(!p.getBoolean("wifi_location",false)){result=null;throw new IOException("Wi-Fi геолокация отключена");}report.append("Wi-Fi: "+result.getProvider()+"; точность "+result.getAccuracy()+" м\n");}
+   catch(Exception e){report.append("Wi-Fi: ").append(e.getClass().getSimpleName()).append(": ").append(e.getMessage()).append("\n");}
    p.edit().putString("gps_report",report.toString()).apply();
   }
   if(!valid(result)){
+   Location cached=trustedCache(p);
+   if(cached!=null){
+    report.append("Кеш: ").append(detail(cached)).append("\n");
+    p.edit().putString("gps_report",report.toString()).apply();
+    if(save)store(p,cached,false);
+    return cached;
+   }
    if(!p.getBoolean("ip_location",false))throw new IOException("Нет свежих координат; IP-геолокация отключена");
    if(c.checkCallingOrSelfPermission(android.Manifest.permission.ACCESS_COARSE_LOCATION)!=android.content.pm.PackageManager.PERMISSION_GRANTED)throw new IOException("Нет разрешения геолокации");
    android.net.ConnectivityManager cm=(android.net.ConnectivityManager)c.getSystemService(Context.CONNECTIVITY_SERVICE);
@@ -71,7 +78,29 @@ final class LocationProvider {
    catch(Exception e){report.append("GeoJS: ").append(e.getMessage());p.edit().putString("gps_report",report.toString()).apply();throw e;}
    p.edit().putString("gps_report",report.toString()).apply();
   }
-  if(save)p.edit().putString("gps_lat",Double.toString(result.getLatitude())).putString("gps_lon",Double.toString(result.getLongitude())).putLong("gps_time",result.getTime()).putLong("gps_checked",System.currentTimeMillis()).putString("gps_provider",detail(result)).apply();
+  if(save)store(p,result,true);
   return result;
+ }
+ static Location trustedCache(SharedPreferences p){
+  try{
+   String source=p.getString("trusted_provider","");
+   if(source.isEmpty()||source.startsWith("ip-")||(source.startsWith("wifi-")&&!p.getBoolean("wifi_location",false))||(source.equals("wifi-mylnikov")&&!p.getBoolean("wifi_mylnikov",false)))return null;
+   long time=p.getLong("trusted_time",0),age=System.currentTimeMillis()-time;
+   if(time<=0||age<0||age>86400000L)return null;
+   double lat=Double.parseDouble(p.getString("trusted_lat","NaN")),lon=Double.parseDouble(p.getString("trusted_lon","NaN"));
+   float a=p.getFloat("trusted_accuracy",Float.MAX_VALUE);
+   if(Double.isNaN(lat)||Double.isNaN(lon)||Math.abs(lat)>90||Math.abs(lon)>180||!(a>0&&a<=3000))return null;
+   Location l=new Location(source);l.setLatitude(lat);l.setLongitude(lon);l.setTime(time);l.setAccuracy(a);return l;
+  }catch(Exception e){return null;}
+ }
+ static void store(SharedPreferences p,Location l,boolean fresh){
+  SharedPreferences.Editor e=p.edit().putString("gps_lat",Double.toString(l.getLatitude())).putString("gps_lon",Double.toString(l.getLongitude())).putLong("gps_time",l.getTime()).putLong("gps_checked",System.currentTimeMillis()).putString("gps_provider",l.getProvider()).putFloat("gps_accuracy",accuracy(l)).putBoolean("gps_cached",!fresh);
+  if(fresh&&!l.getProvider().startsWith("ip-")&&l.hasAccuracy()&&l.getAccuracy()>0&&l.getAccuracy()<=3000)e.putString("trusted_provider",l.getProvider()).putString("trusted_lat",Double.toString(l.getLatitude())).putString("trusted_lon",Double.toString(l.getLongitude())).putLong("trusted_time",l.getTime()).putFloat("trusted_accuracy",l.getAccuracy());
+  e.apply();
+ }
+ static String savedDetail(SharedPreferences p){
+  String source=p.getString("gps_provider","—").split(",",2)[0];long time=p.getLong("gps_time",0),age=System.currentTimeMillis()-time;
+  float a=p.getFloat("gps_accuracy",Float.MAX_VALUE);
+  return source+(p.getBoolean("gps_cached",false)?" (кеш)":"")+", возраст "+(time>0&&age>=0?Long.toString(age/1000)+" с":"неизвестен")+", точность "+(a>0&&a<Float.MAX_VALUE?Math.round(a)+" м":"неизвестна");
  }
 }
