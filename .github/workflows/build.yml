@@ -58,7 +58,7 @@ jobs:
         continue-on-error: true
         run: |
           failed=0
-          for host in api.open-meteo.com geocoding-api.open-meteo.com api.weather.yandex.ru nominatim.openstreetmap.org api.bigdatacloud.net; do
+          for host in api.open-meteo.com geocoding-api.open-meteo.com api.weather.yandex.ru nominatim.openstreetmap.org api.bigdatacloud.net get.geojs.io; do
             echo "Checking $host"
             timeout 20 openssl s_client -connect "$host:443" -servername "$host" -tls1_2 -CAfile app/src/main/resources/mozilla-ca.pem -no-CApath -no-CAstore -verify_hostname "$host" -verify_return_error -brief </dev/null || failed=1
           done
