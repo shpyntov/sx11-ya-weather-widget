@@ -54,6 +54,15 @@ jobs:
           exit "$failed"
       - name: Build debug APK
         run: gradle --no-daemon :app:assembleDebug
+      - name: Android API 18 runtime test
+        uses: reactivecircus/android-emulator-runner@v2
+        continue-on-error: true
+        with:
+          api-level: 18
+          target: default
+          arch: x86
+          emulator-options: -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect
+          script: gradle --no-daemon :app:connectedDebugAndroidTest
       - name: Verify APK compatibility and native provider
         run: |
           python3 - <<'PY'
