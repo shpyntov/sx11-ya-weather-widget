@@ -8,12 +8,12 @@ final class CompatibleTls {
     static String status(){return status;}
     static Provider provider() throws GeneralSecurityException {
         if(!Conscrypt.isAvailable())throw new GeneralSecurityException("Conscrypt unavailable");
-        Provider p=Conscrypt.newProviderBuilder().provideTrustManager(true).build();
-        if(p.getService("TrustManagerFactory","PKIX")==null)throw new NoSuchAlgorithmException("Conscrypt TrustManagerFactory.PKIX");
+        Provider p=Conscrypt.newProviderBuilder().provideTrustManager(false).build();
+        if(p.getService("SSLContext","TLSv1.2")==null)throw new NoSuchAlgorithmException("Conscrypt SSLContext.TLSv1.2");
         return p;
     }
     static SSLSocketFactory create(Provider provider,KeyStore roots)throws GeneralSecurityException {
-        TrustManagerFactory combined=TrustManagerFactory.getInstance("PKIX",provider);
+        TrustManagerFactory combined=TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm());
         combined.init(roots);
         SSLContext context=SSLContext.getInstance("TLSv1.2",provider);
         context.init(null,new TrustManager[]{TrustedRoots.manager(combined)},null);
@@ -24,7 +24,7 @@ final class CompatibleTls {
             status="TLS: системные CA";
             TrustManagerFactory trust=TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm());
             trust.init((KeyStore)null);
-            status="TLS: регистрация PKIX";
+            status="TLS: регистрация Conscrypt";
             Provider provider=provider();
             status="TLS: загрузка DER";
             KeyStore roots;
@@ -34,7 +34,7 @@ final class CompatibleTls {
             }
             status="TLS: DER OK; всего CA: "+roots.size()+"; PKIX / SSLContext";
             factory=create(provider,roots);
-            status="TLS: Conscrypt PKIX OK; всего CA: "+roots.size();
+            status="TLS: Conscrypt + системный TrustManager OK; всего CA: "+roots.size();
         }
         return factory;
     }
