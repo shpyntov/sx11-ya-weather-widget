@@ -36,7 +36,8 @@ jobs:
       - name: Test Mozilla trust store
         run: |
           javac -d /tmp/sx11-tests app/src/main/java/com/coolray/sx11/widget/TrustedRoots.java tests/TrustedRootsTest.java
-          java -cp /tmp/sx11-tests com.coolray.sx11.widget.TrustedRootsTest app/src/main/resources/mozilla-ca.pem
+          python3 scripts/build_ca_bundle.py app/src/main/resources/mozilla-ca.pem /tmp/mozilla-ca.derbundle
+          java -cp /tmp/sx11-tests com.coolray.sx11.widget.TrustedRootsTest /tmp/mozilla-ca.derbundle
       - name: Check public TLS 1.2 endpoints
         continue-on-error: true
         run: |
@@ -54,7 +55,7 @@ jobs:
           import zipfile, pathlib
           apk = pathlib.Path('app/build/outputs/apk/debug/app-debug.apk')
           with zipfile.ZipFile(apk) as z:
-              assert z.read('mozilla-ca.pem') == pathlib.Path('app/src/main/resources/mozilla-ca.pem').read_bytes()
+              assert z.read('mozilla-ca.derbundle') == pathlib.Path('/tmp/mozilla-ca.derbundle').read_bytes()
               assert not any('geonames' in n.lower() for n in z.namelist())
               for abi in ('armeabi-v7a','arm64-v8a','x86','x86_64'):
                   assert any(n.startswith('lib/'+abi+'/') and 'conscrypt' in n for n in z.namelist()), abi
