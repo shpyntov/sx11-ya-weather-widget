@@ -57,10 +57,13 @@ jobs:
       - name: Android API 18 runtime test
         uses: reactivecircus/android-emulator-runner@v2
         continue-on-error: true
+        env:
+          ANDROID_I_WANT_MY_TCG: 'yes'
         with:
           api-level: 18
           target: default
           arch: x86
+          emulator-boot-timeout: 900
           emulator-options: -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect
           script: gradle --no-daemon :app:connectedDebugAndroidTest
       - name: Verify APK compatibility and native provider
