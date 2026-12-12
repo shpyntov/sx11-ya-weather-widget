@@ -32,7 +32,7 @@ final class WeatherHttp {
         String phase="соединение / DNS / TLS";
         int status=-1;
         javax.net.ssl.HttpsURLConnection h=(javax.net.ssl.HttpsURLConnection)target.openConnection();
-        h.setRequestProperty("User-Agent","SX11WeatherWidget/0.6.2 (https://github.com/shpyntov/sx11-ya-weather-widget)");
+        h.setRequestProperty("User-Agent","SX11WeatherWidget/0.6.3 (https://github.com/shpyntov/sx11-ya-weather-widget)");
         if(key!=null)h.setRequestProperty("X-Yandex-Weather-Key",key);
         h.setInstanceFollowRedirects(false);
         h.setConnectTimeout(30000);h.setReadTimeout(30000);
