@@ -29,6 +29,10 @@ jobs:
           mkdir -p /tmp/sx11-tests
           javac -d /tmp/sx11-tests app/src/main/java/com/coolray/sx11/widget/RefreshPolicy.java tests/RefreshPolicyTest.java
           java -cp /tmp/sx11-tests com.coolray.sx11.widget.RefreshPolicyTest
+      - name: Test location selection
+        run: |
+          javac -d /tmp/sx11-tests app/src/main/java/com/coolray/sx11/widget/{LocationPolicy,RefreshPolicy}.java tests/LocationPolicyTest.java
+          java -cp /tmp/sx11-tests com.coolray.sx11.widget.LocationPolicyTest
       - name: Test legacy TLS
         run: |
           javac -d /tmp/sx11-tests app/src/main/java/com/coolray/sx11/widget/LegacyTls.java tests/LegacyTlsTest.java
