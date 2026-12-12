@@ -5,9 +5,10 @@ android {
     defaultConfig {
         applicationId 'com.coolray.sx11.widget'
         minSdk 18
+        testInstrumentationRunner 'android.test.InstrumentationTestRunner'
         targetSdk 32
-        versionCode 27
-        versionName '0.6.4'
+        versionCode 28
+        versionName '0.6.5'
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_1_8
