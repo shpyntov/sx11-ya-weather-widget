@@ -1,47 +1,63 @@
 package com.coolray.sx11.widget;
 import android.content.*;
 import android.location.*;
+import android.os.*;
 import java.io.*;
+import java.util.*;
+import java.util.concurrent.*;
 final class LocationProvider {
-    static Location locate(Context c) throws Exception {
-        SharedPreferences p=Weather.prefs(c);
-        long age=System.currentTimeMillis()-p.getLong("gps_checked",0);
-        if(RefreshPolicy.fresh(System.currentTimeMillis(),p.getLong("gps_time",0))&&age>=0&&age<300000L&&p.contains("gps_lat")&&p.contains("gps_lon")){
-            Location saved=new Location("saved");
-            saved.setLatitude(Double.parseDouble(p.getString("gps_lat","0")));
-            saved.setLongitude(Double.parseDouble(p.getString("gps_lon","0")));
-            saved.setTime(p.getLong("gps_time",0));return saved;
-        }
-        LocationManager m=(LocationManager)c.getSystemService(Context.LOCATION_SERVICE);
-        Location best=null;
-        java.util.List<String> providers=m.getProviders(true);
-        for(String provider:providers){
-            try{Location l=m.getLastKnownLocation(provider);
-            if(l!=null&&(best==null||l.getTime()>best.getTime()))best=l;}catch(SecurityException ignored){}
-        }
-        if(best==null||!RefreshPolicy.fresh(System.currentTimeMillis(),best.getTime())){
-            final java.util.concurrent.CountDownLatch latch=new java.util.concurrent.CountDownLatch(1);
-            final java.util.concurrent.atomic.AtomicReference<Location> result=new java.util.concurrent.atomic.AtomicReference<>();
-            LocationListener listener=new LocationListener(){
-                public void onLocationChanged(Location l){result.set(l);latch.countDown();}
-                public void onProviderEnabled(String provider){}
-                public void onProviderDisabled(String provider){}
-                public void onStatusChanged(String provider,int status,android.os.Bundle extras){}
-            };
-            boolean registered=false;
-            try{
-                for(String provider:new String[]{LocationManager.GPS_PROVIDER,LocationManager.NETWORK_PROVIDER}){
-                    if(!providers.contains(provider))continue;
-                    try{m.requestLocationUpdates(provider,0,0,listener,android.os.Looper.getMainLooper());registered=true;}catch(IllegalArgumentException|SecurityException ignored){}
-                }
-                if(registered)latch.await(45,java.util.concurrent.TimeUnit.SECONDS);
-                if(result.get()!=null)best=result.get();
-            }finally{if(registered)m.removeUpdates(listener);}
-        }
-        if(best!=null&&RefreshPolicy.fresh(System.currentTimeMillis(),best.getTime())){
-            p.edit().putString("gps_lat",Double.toString(best.getLatitude())).putString("gps_lon",Double.toString(best.getLongitude())).putLong("gps_time",best.getTime()).putLong("gps_checked",System.currentTimeMillis()-best.getTime()<300000L?System.currentTimeMillis():0L).apply();
-            return best;
-        }
-        throw new IOException("Нет координат. Проверьте GPS и разрешение геолокации");
-    }
+ private static float accuracy(Location l){return l.hasAccuracy()?l.getAccuracy():Float.MAX_VALUE;}
+ private static boolean valid(Location l){return l!=null&&LocationPolicy.valid(l.getLatitude(),l.getLongitude(),System.currentTimeMillis(),l.getTime());}
+ private static Location choose(Location a,Location b){
+  if(!valid(b))return a;
+  if(!valid(a)||LocationPolicy.prefer(b.getTime(),accuracy(b),a.getTime(),accuracy(a)))return new Location(b);
+  return a;
+ }
+ private static String detail(Location l){
+  if(l==null)return "нет координат";
+  return l.getProvider()+", возраст "+((System.currentTimeMillis()-l.getTime())/1000)+" с, точность "+(l.hasAccuracy()?Math.round(l.getAccuracy())+" м":"неизвестна");
+ }
+ static synchronized Location locate(Context c)throws Exception{return locate(c,true);}
+ static synchronized Location locate(Context c,boolean save)throws Exception{
+  SharedPreferences p=Weather.prefs(c);
+  LocationManager m=(LocationManager)c.getSystemService(Context.LOCATION_SERVICE);
+  if(m==null)throw new IOException("LocationManager отсутствует");
+  StringBuilder report=new StringBuilder("Android API "+Build.VERSION.SDK_INT+"; поставщики:\n");
+  final Map<String,String> states=new LinkedHashMap<>();
+  final List<String> providers=m.getAllProviders();
+  final Location[] best={null};
+  final Object lock=new Object();
+  final CountDownLatch arrived=new CountDownLatch(1);
+  List<LocationListener> listeners=new ArrayList<>();
+  try{
+   for(final String provider:providers){
+    try{
+     boolean enabled=m.isProviderEnabled(provider);
+     Location cached=m.getLastKnownLocation(provider);
+     states.put(provider,(enabled?"вкл":"выкл")+"; "+detail(cached));
+     if(!enabled)continue;
+     best[0]=choose(best[0],cached);
+     LocationListener listener=new LocationListener(){
+      public void onLocationChanged(Location l){synchronized(lock){best[0]=choose(best[0],l);states.put(provider,"получено: "+detail(l));if(valid(l))arrived.countDown();}}
+      public void onProviderEnabled(String name){}
+      public void onProviderDisabled(String name){}
+      public void onStatusChanged(String name,int status,Bundle extras){}
+     };
+     m.requestLocationUpdates(provider,0,0,listener,Looper.getMainLooper());
+     listeners.add(listener);
+     synchronized(lock){states.put(provider,states.get(provider)+"; подписка OK");}
+    }catch(RuntimeException e){synchronized(lock){states.put(provider,e.getClass().getSimpleName()+": "+e.getMessage());}}
+   }
+   if(!listeners.isEmpty())arrived.await(valid(best[0])?3:45,TimeUnit.SECONDS);
+  }finally{
+   for(LocationListener listener:listeners)try{m.removeUpdates(listener);}catch(RuntimeException ignored){}
+   synchronized(lock){for(Map.Entry<String,String> e:states.entrySet())report.append(e.getKey()).append(": ").append(e.getValue()).append('\n');}
+   if(providers.isEmpty())report.append("Нет поставщиков Android\n");
+   p.edit().putString("gps_report",report.toString()).apply();
+  }
+  Location result; synchronized(lock){result=best[0];}
+  if(!valid(result))throw new IOException("Нет свежих координат от поставщиков Android");
+  if(save)p.edit().putString("gps_lat",Double.toString(result.getLatitude())).putString("gps_lon",Double.toString(result.getLongitude())).putLong("gps_time",result.getTime()).putLong("gps_checked",System.currentTimeMillis()).putString("gps_provider",detail(result)).apply();
+  return result;
+ }
 }
