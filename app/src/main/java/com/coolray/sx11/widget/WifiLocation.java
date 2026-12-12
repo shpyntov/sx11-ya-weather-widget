@@ -48,8 +48,44 @@ final class WifiLocation {
    if(points.length()<2)throw new IOException("Недостаточно стационарных точек Wi-Fi");
    if(!Weather.prefs(c).getBoolean("wifi_location",false))throw new IOException("Wi-Fi геолокация отключена");
    JSONObject body=new JSONObject();body.put("considerIp",false);body.put("wifiAccessPoints",points);
-   return parse(post(body));
+   try{
+    Location l=parse(post(body));report.append("beaconDB: OK\n");return l;
+   }catch(Exception e){report.append("beaconDB: ").append(networkError(e)).append('\n');}
+   if(!Weather.prefs(c).getBoolean("wifi_mylnikov",false))throw new IOException("Резерв Mylnikov отключён");
+   if(!Weather.prefs(c).getBoolean("wifi_location",false))throw new IOException("Wi-Fi геолокация отключена");
+   try{
+    Location l=parseMylnikov(WeatherHttp.get(mylnikovUrl(points)));
+    report.append("Mylnikov: OK\n");return l;
+   }catch(Exception e){report.append("Mylnikov: ").append(networkError(e)).append('\n');throw new IOException("Оба Wi-Fi сервиса недоступны",e);}
   }finally{c.unregisterReceiver(receiver);}
+ }
+ static String mylnikovUrl(JSONArray points)throws Exception{
+  StringBuilder query=new StringBuilder();
+  for(int i=0;i<points.length();i++){
+   JSONObject p=points.getJSONObject(i);
+   if(i>0)query.append(';');
+   query.append(p.getString("macAddress")).append(',').append(p.getInt("signalStrength"));
+  }
+  String encoded=android.util.Base64.encodeToString(query.toString().getBytes("UTF-8"),android.util.Base64.NO_WRAP);
+  return "https://api.mylnikov.org/geolocation/wifi?v=1.1&data=open&search="+URLEncoder.encode(encoded,"UTF-8");
+ }
+ static Location parseMylnikov(JSONObject j)throws Exception{
+  int status=j.getInt("result");
+  if(status!=200)throw new IOException("Mylnikov result "+status);
+  JSONObject data=j.getJSONObject("data");
+  JSONObject point=new JSONObject().put("lat",data.getDouble("lat")).put("lng",data.getDouble("lon"));
+  Location l=parse(new JSONObject().put("location",point).put("accuracy",data.getDouble("range")));
+  l.setProvider("wifi-mylnikov");return l;
+ }
+ static String networkError(Throwable e){
+  String category="Ответ / JSON";
+  for(Throwable t=e;t!=null;t=t.getCause()){
+   if(t instanceof javax.net.ssl.SSLException){category="TLS";break;}
+   if(t instanceof UnknownHostException){category="DNS";break;}
+   if(t instanceof ConnectException){category="TCP";break;}
+   if(t instanceof SocketTimeoutException){category="Тайм-аут";break;}
+  }
+  return category+": "+WeatherHttp.diagnostic(e);
  }
  private static JSONObject post(JSONObject body)throws Exception{
   HttpsURLConnection h=(HttpsURLConnection)new URL("https://api.beacondb.net/v1/geolocate").openConnection();
