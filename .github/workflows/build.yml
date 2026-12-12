@@ -38,6 +38,11 @@ jobs:
           javac -d /tmp/sx11-tests app/src/main/java/com/coolray/sx11/widget/TrustedRoots.java tests/TrustedRootsTest.java
           python3 scripts/build_ca_bundle.py app/src/main/resources/mozilla-ca.pem /tmp/mozilla-ca.derbundle
           java -cp /tmp/sx11-tests com.coolray.sx11.widget.TrustedRootsTest /tmp/mozilla-ca.derbundle
+      - name: Test Conscrypt PKIX
+        run: |
+          curl --fail --silent --show-error --location --retry 2 https://repo.maven.apache.org/maven2/org/conscrypt/conscrypt-openjdk-uber/2.5.2/conscrypt-openjdk-uber-2.5.2.jar -o /tmp/conscrypt.jar
+          javac -cp /tmp/conscrypt.jar -d /tmp/sx11-tests app/src/main/java/com/coolray/sx11/widget/{CompatibleTls,TrustedRoots,LegacyTls}.java tests/ConscryptTlsTest.java
+          java -cp /tmp/sx11-tests:/tmp/conscrypt.jar com.coolray.sx11.widget.ConscryptTlsTest /tmp/mozilla-ca.derbundle
       - name: Check public TLS 1.2 endpoints
         continue-on-error: true
         run: |
