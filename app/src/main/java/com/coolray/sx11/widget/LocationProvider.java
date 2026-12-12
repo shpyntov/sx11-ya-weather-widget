@@ -56,7 +56,16 @@ final class LocationProvider {
    p.edit().putString("gps_report",report.toString()).apply();
   }
   Location result; synchronized(lock){result=best[0];}
-  if(!valid(result))throw new IOException("Нет свежих координат от поставщиков Android");
+  if(!valid(result)){
+   if(!p.getBoolean("ip_location",false))throw new IOException("Нет свежих координат; IP-геолокация отключена");
+   if(c.checkCallingOrSelfPermission(android.Manifest.permission.ACCESS_COARSE_LOCATION)!=android.content.pm.PackageManager.PERMISSION_GRANTED)throw new IOException("Нет разрешения геолокации");
+   android.net.ConnectivityManager cm=(android.net.ConnectivityManager)c.getSystemService(Context.CONNECTIVITY_SERVICE);
+   android.net.NetworkInfo net=cm==null?null:cm.getActiveNetworkInfo();
+   if(net==null||!net.isConnected())throw new IOException("Нет сети; используется сохранённый прогноз");
+   try{result=IpLocation.locate();if(!p.getBoolean("ip_location",false))throw new IOException("IP-геолокация отключена");report.append("GeoJS: приблизительные координаты OK\n");}
+   catch(Exception e){report.append("GeoJS: ").append(e.getMessage());p.edit().putString("gps_report",report.toString()).apply();throw e;}
+   p.edit().putString("gps_report",report.toString()).apply();
+  }
   if(save)p.edit().putString("gps_lat",Double.toString(result.getLatitude())).putString("gps_lon",Double.toString(result.getLongitude())).putLong("gps_time",result.getTime()).putLong("gps_checked",System.currentTimeMillis()).putString("gps_provider",detail(result)).apply();
   return result;
  }
