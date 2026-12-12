@@ -33,6 +33,10 @@ jobs:
         run: |
           javac -d /tmp/sx11-tests app/src/main/java/com/coolray/sx11/widget/{LocationPolicy,RefreshPolicy}.java tests/LocationPolicyTest.java
           java -cp /tmp/sx11-tests com.coolray.sx11.widget.LocationPolicyTest
+      - name: Test night forecast
+        run: |
+          javac -d /tmp/sx11-tests app/src/main/java/com/coolray/sx11/widget/NightForecast.java tests/NightForecastTest.java
+          java -cp /tmp/sx11-tests com.coolray.sx11.widget.NightForecastTest
       - name: Test legacy TLS
         run: |
           javac -d /tmp/sx11-tests app/src/main/java/com/coolray/sx11/widget/LegacyTls.java tests/LegacyTlsTest.java
