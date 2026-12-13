@@ -68,4 +68,26 @@ public class LegacyDeviceTlsTest extends AndroidTestCase {
    assertNull(LocationProvider.trustedCache(p));
   }finally{p.edit().clear().commit();}
  }
+ public void testSingleApAndRejection() throws Exception {
+  org.json.JSONArray points=new org.json.JSONArray();
+  points.put(new org.json.JSONObject().put("macAddress","00:11:22:33:44:55").put("signalStrength",-70));
+  assertTrue(WifiLocation.mylnikovUrl(points).contains("&bssid=00%3A11%3A22%3A33%3A44%3A55"));
+  points.put(new org.json.JSONObject().put("macAddress","00:11:22:33:44:66").put("signalStrength",-80));
+  assertTrue(WifiLocation.mylnikovUrl(points).contains("&search="));
+  assertNull(WifiLocation.rejection("00:11:22:33:44:55","Home",-70,90000000,100000000));
+  assertNotNull(WifiLocation.rejection("00:11:22:33:44:55","Home",-70,1000000,100000000));
+  assertNotNull(WifiLocation.rejection("00:11:22:33:44:55","Home_nomap",-70,90000000,100000000));
+  assertTrue(WifiLocation.networkError(new java.io.IOException("beaconDB HTTP 404")).contains("HTTP 404"));
+  assertFalse(WifiLocation.networkError(new java.io.IOException("private 00:11:22:33:44:55")).contains("00:11"));
+ }
+ public void testSingleApNotTrusted(){
+  android.content.SharedPreferences p=getContext().getSharedPreferences("test_single_ap",0);
+  p.edit().clear().commit();
+  try{
+   android.location.Location l=new android.location.Location("wifi-mylnikov-single");
+   l.setTime(System.currentTimeMillis());l.setLatitude(55);l.setLongitude(34);l.setAccuracy(1000);
+   LocationProvider.store(p,l,true);
+   assertFalse(p.contains("trusted_provider"));
+  }finally{p.edit().clear().commit();}
+ }
 }
