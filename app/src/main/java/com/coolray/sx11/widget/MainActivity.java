@@ -134,11 +134,11 @@ public class MainActivity extends Activity {
             if(y&&k.isEmpty()){key.setError("Введите ключ");return;}
             if(!name.equals(wp.getString("city",""))){getSharedPreferences("weather_open",0).edit().clear().apply();getSharedPreferences("weather_yandex",0).edit().clear().apply();}
             else if(!k.equals(wp.getString("key","")))getSharedPreferences("weather_yandex",0).edit().clear().apply();
-            if((!mylnikov.isChecked()&&wp.getString("gps_provider","").startsWith("wifi-mylnikov"))||(!ip.isChecked()&&wp.getString("gps_provider","").startsWith("ip-geojs"))||(!wifiGeo.isChecked()&&wp.getString("gps_provider","").startsWith("wifi-")))wp.edit().remove("gps_lat").remove("gps_lon").remove("gps_time").remove("gps_checked").remove("gps_provider").apply();
+            if((!mylnikov.isChecked()&&wp.getString("gps_provider","").startsWith("wifi-mylnikov"))||(!ip.isChecked()&&wp.getString("gps_provider","").startsWith("ip-geojs"))||(!wifiGeo.isChecked()&&wp.getString("gps_provider","").startsWith("wifi-")))wp.edit().remove("gps_lat").remove("gps_lon").remove("gps_time").remove("gps_checked").remove("gps_provider").remove("gps_accuracy").remove("gps_cached").remove("name_status").remove("name_report").remove("gps_report").apply();
             wp.edit().putBoolean("wifi_mylnikov",mylnikov.isChecked()).putBoolean("wifi_location",wifiGeo.isChecked()).putBoolean("ip_location",ip.isChecked()).putBoolean("ya_enabled",y).putString("key",k).putString("city",name).putInt("interval",Weather.INTERVALS[interval.getSelectedItemPosition()]).remove("open_interval").remove("ya_interval").apply();
             ClockWidget.refresh(this);
-            weatherSave.setEnabled(false); status.setText("Проверяем подключение…");
-            Weather.request(this,true,()->{weatherSave.setEnabled(true);diagnostic.setText(Weather.diagnostics(this));status.setText("Open-Meteo: "+getSharedPreferences("weather_open",0).getString("error","OK")+"\nЯндекс: "+(y?getSharedPreferences("weather_yandex",0).getString("error","OK"):"выключен"));});
+            weatherSave.setEnabled(false); diagnosticRefresh.setEnabled(false); diagnostic.setText("Обновляем координаты и прогноз…"); status.setText("Проверяем подключение…");
+            Weather.request(this,true,()->{weatherSave.setEnabled(true);diagnosticRefresh.setEnabled(true);diagnostic.setText(Weather.diagnostics(this));status.setText("Open-Meteo: "+getSharedPreferences("weather_open",0).getString("error","OK")+"\nЯндекс: "+(y?getSharedPreferences("weather_yandex",0).getString("error","OK"):"выключен"));});
         });
         render();
     }
