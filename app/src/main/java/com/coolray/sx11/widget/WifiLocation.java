@@ -26,40 +26,70 @@ final class WifiLocation {
  static Location locate(Context c,StringBuilder report)throws Exception{
   WifiManager wifi=(WifiManager)c.getApplicationContext().getSystemService(Context.WIFI_SERVICE);
   if(wifi==null||!wifi.isWifiEnabled())throw new IOException("Wi-Fi выключен или недоступен");
-  CountDownLatch scanned=new CountDownLatch(1);
-  BroadcastReceiver receiver=new BroadcastReceiver(){public void onReceive(Context ctx,Intent i){scanned.countDown();}};
-  c.registerReceiver(receiver,new IntentFilter(WifiManager.SCAN_RESULTS_AVAILABLE_ACTION));
+  Map<String,ScanResult> merged=new HashMap<>();
+  JSONArray points=new JSONArray();
+  for(int attempt=1;attempt<=3;attempt++){
+   if(!Weather.prefs(c).getBoolean("wifi_location",false))throw new IOException("Wi-Fi геолокация отключена");
+   CountDownLatch scanned=new CountDownLatch(1);
+   BroadcastReceiver receiver=new BroadcastReceiver(){public void onReceive(Context ctx,Intent i){scanned.countDown();}};
+   c.registerReceiver(receiver,new IntentFilter(WifiManager.SCAN_RESULTS_AVAILABLE_ACTION));
+   try{
+    if(!wifi.startScan())report.append("Wi-Fi: сканирование отклонено\n");
+    else if(!scanned.await(12,TimeUnit.SECONDS))report.append("Wi-Fi: тайм-аут сканирования\n");
+    else{
+     List<ScanResult> found=wifi.getScanResults();
+     long now=SystemClock.elapsedRealtime()*1000L;
+     Map<String,Integer> rejected=new TreeMap<>();
+     if(found!=null)for(ScanResult ap:found){
+      String reason=rejection(ap.BSSID,ap.SSID,ap.level,ap.timestamp,now);
+      if(reason!=null){Integer n=rejected.get(reason);rejected.put(reason,n==null?1:n+1);continue;}
+      String key=ap.BSSID.toLowerCase(Locale.US);
+      ScanResult old=merged.get(key);
+      if(old==null||ap.timestamp>old.timestamp||(ap.timestamp==old.timestamp&&ap.level>old.level))merged.put(key,ap);
+     }
+     report.append("Wi-Fi скан ").append(attempt).append(": найдено ").append(found==null?0:found.size()).append("; исключено ").append(rejected).append('\n');
+    }
+   }finally{c.unregisterReceiver(receiver);}
+   points=collect(merged,SystemClock.elapsedRealtime()*1000L);
+   report.append("Wi-Fi: уникальных пригодных ").append(points.length()).append('\n');
+   if(points.length()>=2)break;
+   if(attempt<3)Thread.sleep(1500);
+  }
+  if(points.length()==0)throw new IOException("Нет пригодных точек Wi-Fi");
+  if(!Weather.prefs(c).getBoolean("wifi_location",false))throw new IOException("Wi-Fi геолокация отключена");
+  if(points.length()>=2){
+   JSONObject body=new JSONObject().put("considerIp",false).put("wifiAccessPoints",points);
+   try{Location l=parse(post(body));report.append("beaconDB: OK\n");return l;}
+   catch(Exception e){report.append("beaconDB: ").append(networkError(e)).append('\n');}
+  }else report.append("beaconDB: пропущен (нужно минимум 2 точки)\n");
+  if(!Weather.prefs(c).getBoolean("wifi_mylnikov",false))throw new IOException("Резерв Mylnikov отключён");
+  if(!Weather.prefs(c).getBoolean("wifi_location",false))throw new IOException("Wi-Fi геолокация отключена");
   try{
-   if(!wifi.startScan())throw new IOException("Сканирование Wi-Fi отклонено");
-   if(!scanned.await(12,TimeUnit.SECONDS))throw new IOException("Нет нового результата сканирования Wi-Fi");
-   List<ScanResult> found=wifi.getScanResults();
-   JSONArray points=new JSONArray();
-   if(found==null)throw new IOException("Нет результатов Wi-Fi");
-   List<ScanResult> sorted=new ArrayList<>(found);
-   Collections.sort(sorted,(a,b)->Integer.compare(b.level,a.level));
-   Set<String> seen=new HashSet<>();
-   long now=SystemClock.elapsedRealtime()*1000L;
-   for(ScanResult ap:sorted){
-    if(!usable(ap.BSSID,ap.SSID)||ap.level>=0||ap.level< -120||ap.timestamp<=0||now<ap.timestamp||now-ap.timestamp>60000000L||!seen.add(ap.BSSID.toLowerCase(Locale.US)))continue;
-    JSONObject item=new JSONObject();item.put("macAddress",ap.BSSID);item.put("signalStrength",ap.level);points.put(item);
-    if(points.length()>=20)break;
-   }
-   report.append("Wi-Fi: найдено ").append(found.size()).append(", пригодно ").append(points.length()).append('\n');
-   if(points.length()<2)throw new IOException("Недостаточно стационарных точек Wi-Fi");
-   if(!Weather.prefs(c).getBoolean("wifi_location",false))throw new IOException("Wi-Fi геолокация отключена");
-   JSONObject body=new JSONObject();body.put("considerIp",false);body.put("wifiAccessPoints",points);
-   try{
-    Location l=parse(post(body));report.append("beaconDB: OK\n");return l;
-   }catch(Exception e){report.append("beaconDB: ").append(networkError(e)).append('\n');}
-   if(!Weather.prefs(c).getBoolean("wifi_mylnikov",false))throw new IOException("Резерв Mylnikov отключён");
-   if(!Weather.prefs(c).getBoolean("wifi_location",false))throw new IOException("Wi-Fi геолокация отключена");
-   try{
-    Location l=parseMylnikov(WeatherHttp.get(mylnikovUrl(points)));
-    report.append("Mylnikov: OK\n");return l;
-   }catch(Exception e){report.append("Mylnikov: ").append(networkError(e)).append('\n');throw new IOException("Оба Wi-Fi сервиса недоступны",e);}
-  }finally{c.unregisterReceiver(receiver);}
+   Location l=parseMylnikov(WeatherHttp.get(mylnikovUrl(points)));
+   if(points.length()==1){l.setProvider("wifi-mylnikov-single");l.setAccuracy(Math.max(1000,l.getAccuracy()));}
+   report.append("Mylnikov: OK; точек ").append(points.length()).append('\n');return l;
+  }catch(Exception e){report.append("Mylnikov: ").append(networkError(e)).append('\n');throw new IOException("Wi-Fi геолокация не удалась",e);}
+ }
+ static String rejection(String mac,String ssid,int level,long timestamp,long now){
+  if(mac==null||!mac.matches("(?i)[0-9a-f]{2}(:[0-9a-f]{2}){5}")||mac.equals("00:00:00:00:00:00"))return "некорректный BSSID";
+  if(!usable(mac,ssid))return ssid!=null&&(ssid.toLowerCase(Locale.US).endsWith("_nomap")||ssid.toLowerCase(Locale.US).endsWith("_optout"))?"отказ от геолокации":"локальный/служебный BSSID";
+  if(level>=0||level< -120)return "некорректный сигнал";
+  if(timestamp<=0||now<timestamp||now-timestamp>60000000L)return "устаревший результат";
+  return null;
+ }
+ static JSONArray collect(Map<String,ScanResult> merged,long now)throws Exception{
+  List<ScanResult> sorted=new ArrayList<>(merged.values());
+  Collections.sort(sorted,(a,b)->Integer.compare(b.level,a.level));
+  JSONArray points=new JSONArray();
+  for(ScanResult ap:sorted){
+   if(rejection(ap.BSSID,ap.SSID,ap.level,ap.timestamp,now)!=null)continue;
+   points.put(new JSONObject().put("macAddress",ap.BSSID).put("signalStrength",ap.level));
+   if(points.length()>=20)break;
+  }
+  return points;
  }
  static String mylnikovUrl(JSONArray points)throws Exception{
+  if(points.length()==1)return "https://api.mylnikov.org/geolocation/wifi?v=1.1&data=open&bssid="+URLEncoder.encode(points.getJSONObject(0).getString("macAddress"),"UTF-8");
   StringBuilder query=new StringBuilder();
   for(int i=0;i<points.length();i++){
    JSONObject p=points.getJSONObject(i);
@@ -85,7 +115,12 @@ final class WifiLocation {
    if(t instanceof ConnectException){category="TCP";break;}
    if(t instanceof SocketTimeoutException){category="Тайм-аут";break;}
   }
-  return category+": "+WeatherHttp.diagnostic(e);
+  String message=e.getMessage(),extra="";
+  if(message!=null){
+   java.util.regex.Matcher m=java.util.regex.Pattern.compile("(?:HTTP |result )\\d{3}|Недостаточная точность Wi-Fi: [0-9.Ee+\\-]+ м|Некорректные координаты Wi-Fi").matcher(message);
+   if(m.find())extra="; "+m.group();
+  }
+  return category+": "+WeatherHttp.diagnostic(e)+extra;
  }
  private static JSONObject post(JSONObject body)throws Exception{
   HttpsURLConnection h=(HttpsURLConnection)new URL("https://api.beacondb.net/v1/geolocate").openConnection();
