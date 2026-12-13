@@ -94,6 +94,7 @@ final class Weather {
     }
     static String diagnostics(Context c){
         SharedPreferences p=prefs(c);
+        if(!p.contains("gps_lat")&&p.getString("city","").isEmpty())return "Координаты: —\nГород: —\n"+p.getString("gps_report","Проверка поставщиков не выполнялась");
         return "Координаты: "+p.getString("gps_lat","—")+", "+p.getString("gps_lon","—")+"\nГород: "+(currentName(c).isEmpty()?"—":currentName(c))+"\nГеокодирование: "+p.getString("name_status","Не выполнялось")+"\n"+p.getString("name_report","")+"\nИсточник координат: "+LocationProvider.savedDetail(p)+"\n"+p.getString("gps_report","Проверка поставщиков не выполнялась");
     }
     static String place(String name){return "GPS".equals(name)?"":name;}
