@@ -61,6 +61,7 @@ final class LocationProvider {
    catch(Exception e){report.append("Wi-Fi: ").append(e.getClass().getSimpleName()).append(": ").append(e.getMessage()).append("\n");}
    p.edit().putString("gps_report",report.toString()).apply();
   }
+  if(result!=null&&result.getProvider().startsWith("wifi-mylnikov")&&!p.getBoolean("wifi_mylnikov",false))result=null;
   if(!valid(result)){
    Location cached=trustedCache(p);
    if(cached!=null){
@@ -69,7 +70,7 @@ final class LocationProvider {
     if(save)store(p,cached,false);
     return cached;
    }
-   if(!p.getBoolean("ip_location",false))throw new IOException("Нет свежих координат; IP-геолокация отключена");
+   if(!p.getBoolean("ip_location",false)){report.append("GeoJS: отключён\n");p.edit().putString("gps_report",report.toString()).apply();throw new IOException("Нет свежих координат; IP-геолокация отключена");}
    if(c.checkCallingOrSelfPermission(android.Manifest.permission.ACCESS_COARSE_LOCATION)!=android.content.pm.PackageManager.PERMISSION_GRANTED)throw new IOException("Нет разрешения геолокации");
    android.net.ConnectivityManager cm=(android.net.ConnectivityManager)c.getSystemService(Context.CONNECTIVITY_SERVICE);
    android.net.NetworkInfo net=cm==null?null:cm.getActiveNetworkInfo();
@@ -84,7 +85,7 @@ final class LocationProvider {
  static Location trustedCache(SharedPreferences p){
   try{
    String source=p.getString("trusted_provider","");
-   if(source.isEmpty()||source.startsWith("ip-")||(source.startsWith("wifi-")&&!p.getBoolean("wifi_location",false))||(source.equals("wifi-mylnikov")&&!p.getBoolean("wifi_mylnikov",false)))return null;
+   if(source.isEmpty()||source.startsWith("ip-")||(source.startsWith("wifi-")&&!p.getBoolean("wifi_location",false))||(source.startsWith("wifi-mylnikov")&&!p.getBoolean("wifi_mylnikov",false)))return null;
    long time=p.getLong("trusted_time",0),age=System.currentTimeMillis()-time;
    if(time<=0||age<0||age>86400000L)return null;
    double lat=Double.parseDouble(p.getString("trusted_lat","NaN")),lon=Double.parseDouble(p.getString("trusted_lon","NaN"));
@@ -95,7 +96,7 @@ final class LocationProvider {
  }
  static void store(SharedPreferences p,Location l,boolean fresh){
   SharedPreferences.Editor e=p.edit().putString("gps_lat",Double.toString(l.getLatitude())).putString("gps_lon",Double.toString(l.getLongitude())).putLong("gps_time",l.getTime()).putLong("gps_checked",System.currentTimeMillis()).putString("gps_provider",l.getProvider()).putFloat("gps_accuracy",accuracy(l)).putBoolean("gps_cached",!fresh);
-  if(fresh&&!l.getProvider().startsWith("ip-")&&l.hasAccuracy()&&l.getAccuracy()>0&&l.getAccuracy()<=3000)e.putString("trusted_provider",l.getProvider()).putString("trusted_lat",Double.toString(l.getLatitude())).putString("trusted_lon",Double.toString(l.getLongitude())).putLong("trusted_time",l.getTime()).putFloat("trusted_accuracy",l.getAccuracy());
+  if(fresh&&!l.getProvider().equals("wifi-mylnikov-single")&&!l.getProvider().startsWith("ip-")&&l.hasAccuracy()&&l.getAccuracy()>0&&l.getAccuracy()<=3000)e.putString("trusted_provider",l.getProvider()).putString("trusted_lat",Double.toString(l.getLatitude())).putString("trusted_lon",Double.toString(l.getLongitude())).putLong("trusted_time",l.getTime()).putFloat("trusted_accuracy",l.getAccuracy());
   e.apply();
  }
  static String savedDetail(SharedPreferences p){
