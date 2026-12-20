@@ -10,6 +10,7 @@ public class ClockWidget extends AppWidgetProvider {
     @Override public void onReceive(Context context, android.content.Intent intent) {
         super.onReceive(context,intent);
         if("android.net.conn.CONNECTIVITY_CHANGE".equals(intent.getAction())){
+            Weather.observeNetwork(context);
             refresh(context);
             if(AppWidgetManager.getInstance(context).getAppWidgetIds(new ComponentName(context,ClockWidget.class)).length>0)RefreshService.schedule(context);
         }
