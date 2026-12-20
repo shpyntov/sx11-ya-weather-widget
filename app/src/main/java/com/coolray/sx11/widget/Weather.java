@@ -136,7 +136,7 @@ final class Weather {
             String[] codes={"clear","partly-cloudy","cloudy","overcast","drizzle","light-rain","rain","moderate-rain","heavy-rain","continuous-heavy-rain","showers","wet-snow","light-snow","snow","snow-showers","hail","thunderstorm","thunderstorm-with-rain","thunderstorm-with-hail"};
             String[] names={"Ясно","Малооблачно","Облачно","Пасмурно","Морось","Небольшой дождь","Дождь","Умеренный дождь","Сильный дождь","Сильный дождь","Ливень","Мокрый снег","Небольшой снег","Снег","Снегопад","Град","Гроза","Гроза с дождём","Гроза с градом"};
             String desc="Нет описания"; for(int i=0;i<codes.length;i++)if(codes[i].equals(condition))desc=names[i];
-            cache.edit().putString("query",query).putString("lat",Double.toString(lat)).putString("lon",Double.toString(lon)).putString("temp",fact.getInt("temp")+"°").putString("desc",desc).putString("place",query.isEmpty()?cachedName(c,lat,lon):city).remove("feels").putString("icon",WeatherIcon.yandex(condition,!fact.optString("daytime","d").equals("n"))).putString("source","Яндекс Погода").putLong("updated",now).remove("error").apply();
+            cache.edit().putString("query",query).putString("lat",Double.toString(lat)).putString("lon",Double.toString(lon)).putString("temp",fact.getInt("temp")+"°").putString("desc",desc).putString("place",query.isEmpty()?cachedName(c,lat,lon):city).remove("feels").putString("icon",WeatherIcon.yandex(condition,!fact.optString("daytime","d").equals("n"))).putString("source","Яндекс Погода").putLong("updated",System.currentTimeMillis()).remove("error").apply();
             return;
         }
         archive(c,cache);
@@ -276,53 +276,100 @@ final class Weather {
         if(query.isEmpty())try{label=cachedName(c,Double.parseDouble(p.getString("gps_lat","NaN")),Double.parseDouble(p.getString("gps_lon","NaN")));}catch(Exception ignored){}
         return new String[]{"—°",label,"","","unavailable"};
     }
+    static synchronized boolean observeNetwork(Context c){
+        android.net.ConnectivityManager cm=(android.net.ConnectivityManager)c.getSystemService(Context.CONNECTIVITY_SERVICE);
+        android.net.NetworkInfo net=cm==null?null:cm.getActiveNetworkInfo();
+        boolean online=net!=null&&net.isConnected();
+        SharedPreferences p=prefs(c);
+        SharedPreferences.Editor e=p.edit().putBoolean("network_online",online);
+        if(RefreshPolicy.reconnected(p.getBoolean("network_online",false),online))e.putBoolean("network_reconnect",true);
+        e.apply();
+        return online;
+    }
+    static synchronized boolean takeReconnect(Context c){
+        SharedPreferences p=prefs(c);
+        boolean pending=p.getBoolean("network_reconnect",false);
+        if(pending)p.edit().remove("network_reconnect").apply();
+        return pending;
+    }
+    static boolean reconnectPending(Context c){return prefs(c).getBoolean("network_reconnect",false)&&observeNetwork(c);}
+    static long lastWeatherSuccess(Context c,String query){
+        long latest=0,now=System.currentTimeMillis();
+        for(String id:new String[]{"weather_open","weather_yandex"}){
+            if(id.equals("weather_yandex")&&!enabled(prefs(c)))continue;
+            SharedPreferences cache=c.getSharedPreferences(id,0);
+            long updated=cache.getLong("updated",0);
+            String temp=cache.getString("temp","");
+            if(updated>0&&updated<=now&&!temp.isEmpty()&&!temp.startsWith("—")&&matches(c,cache,query))latest=Math.max(latest,updated);
+        }
+        return latest;
+    }
     static void request(Context c, boolean force){request(c,force,null);}
     static final java.util.concurrent.ExecutorService worker=java.util.concurrent.Executors.newSingleThreadExecutor();
-    static final java.util.concurrent.atomic.AtomicBoolean queued=new java.util.concurrent.atomic.AtomicBoolean();
+    // Coalesce automatic work waiting behind the current cycle, retaining all service callbacks.
+    private static final Object requestLock=new Object();
+    private static java.util.ArrayList<Runnable> pendingAutomatic;
     static void request(Context c, boolean force,Runnable done){
         final Context app=c.getApplicationContext();
-        android.net.ConnectivityManager cm=(android.net.ConnectivityManager)app.getSystemService(Context.CONNECTIVITY_SERVICE);
-        android.net.NetworkInfo net=cm==null?null:cm.getActiveNetworkInfo();
-        
-        if(!force&&!queued.compareAndSet(false,true)){if(done!=null)new android.os.Handler(android.os.Looper.getMainLooper()).post(done);return;}
-        worker.execute(()->{
-            try{
-                SharedPreferences config=prefs(app);
-                android.net.NetworkInfo current=cm==null?null:cm.getActiveNetworkInfo();
-                final boolean online=current!=null&&current.isConnected();
-                long now=System.currentTimeMillis(), last=config.getLong("cycle_attempt",0);
-                String query=config.getString("city","");
-                final String cycleKey=config.getString("key",""); final boolean cycleYa=enabled(config);
-                if(!force&&query.equals(config.getString("cycle_query",null))&&now>=last&&!config.getBoolean("cycle_pending",false)&&now-last<RefreshPolicy.delayMillis(interval(config,false),config.getBoolean("cycle_failed",false)))return;
-                cycleDisplay=display(app);WeatherSnapshot.save(app,cycleDisplay);cycling=true;
-                config.edit().putLong("cycle_attempt",now).putString("cycle_query",query).putBoolean("cycle_pending",true).commit();
-                Location fix=null;
-                if(query.isEmpty()){
-                    try{fix=locate(app);}catch(Exception ignored){}
-                    
+        if(force){worker.execute(()->runCycle(app,true,done));return;}
+        synchronized(requestLock){
+            if(pendingAutomatic!=null){if(done!=null)pendingAutomatic.add(done);return;}
+            pendingAutomatic=new java.util.ArrayList<>();
+            if(done!=null)pendingAutomatic.add(done);
+            worker.execute(()->{
+                final java.util.ArrayList<Runnable> callbacks;
+                synchronized(requestLock){callbacks=pendingAutomatic;pendingAutomatic=null;}
+                runCycle(app,false,()->{for(Runnable callback:callbacks)callback.run();});
+            });
+        }
+    }
+    private static void runCycle(Context app,boolean force,Runnable done){
+        SharedPreferences config=prefs(app);
+        try{
+            final boolean online=observeNetwork(app);
+            long now=System.currentTimeMillis(),last=config.getLong("cycle_attempt",0);
+            String query=config.getString("city","");
+            final String cycleKey=config.getString("key","");final boolean cycleYa=enabled(config);
+            boolean interrupted=config.getBoolean("cycle_pending",false);
+            if(!online){
+                // Offline redraws must not count as a weather request or restart the interval.
+                if(interrupted)config.edit().putBoolean("cycle_pending",false).commit();
+                if(force||!RefreshPolicy.current(now,lastWeatherSuccess(app,query),interval(config,false))){
+                    for(String id:new String[]{"weather_open","weather_yandex"})app.getSharedPreferences(id,0).edit().putString("error","Нет подключения к интернету").apply();
                 }
-                if(!sameConfig(config,query,cycleKey,cycleYa))return;
-                if(online&&!query.isEmpty())try{prepareCity(app,query);}catch(Exception e){for(String id:new String[]{"weather_open","weather_yandex"})app.getSharedPreferences(id,0).edit().putString("error","Поиск города: "+e.getMessage()).apply();config.edit().putBoolean("cycle_failed",true).putBoolean("cycle_pending",false).commit();return;}
-                final Location position=fix;
-                if(online&&position!=null)resolveName(app,position.getLatitude(),position.getLongitude());
-                for(boolean ya:new boolean[]{true,false}){
-                    if(ya&&!enabled(config))continue;
-                    SharedPreferences cache=app.getSharedPreferences(ya?"weather_yandex":"weather_open",0);
-                    if(!online){cache.edit().putString("error","Нет подключения к интернету").apply();continue;}
-                    // Manual geocoding is serialized to share one resolved position.
-                    Runnable task=()->{try{fetch(app,true,ya,position,query,cycleKey,cycleYa);}catch(Exception e){cache.edit().putString("error",e.getMessage()==null?"Ошибка сети":e.getMessage()).apply();}};
-                    task.run();
-                }
-                if(!sameConfig(config,query,cycleKey,cycleYa)){config.edit().remove("cycle_attempt").putBoolean("cycle_pending",false).commit();return;}
-                boolean failed=!online||(query.isEmpty()&&position==null)||(query.isEmpty()&&!config.getString("name_status","").endsWith(": OK"))||app.getSharedPreferences("weather_open",0).contains("error")||(enabled(config)&&app.getSharedPreferences("weather_yandex",0).contains("error"));
-                WeatherSnapshot.save(app,displayLive(app));
-                config.edit().putBoolean("cycle_failed",failed).putBoolean("cycle_pending",false).commit();
-            }finally{
-                cycling=false;cycleDisplay=null;
-                if(!force)queued.set(false);
-                ClockWidget.refresh(app);
-                if(done!=null)new android.os.Handler(android.os.Looper.getMainLooper()).post(done);
+                return;
             }
-        });
+            boolean reconnect=takeReconnect(app);
+            if(!force&&!RefreshPolicy.shouldAttempt(now,lastWeatherSuccess(app,query),last,interval(config,false),config.getBoolean("cycle_failed",false),reconnect,true,!query.equals(config.getString("cycle_query",null)),interrupted)){
+                if(interrupted)config.edit().putBoolean("cycle_pending",false).commit();
+                return;
+            }
+            cycleDisplay=displayLive(app);WeatherSnapshot.save(app,cycleDisplay);cycling=true;
+            config.edit().putLong("cycle_attempt",now).putString("cycle_query",query).putBoolean("cycle_pending",true).commit();
+            Location fix=null;
+            if(query.isEmpty())try{fix=locate(app);}catch(Exception ignored){}
+            if(!sameConfig(config,query,cycleKey,cycleYa)){config.edit().remove("cycle_attempt").putBoolean("cycle_pending",false).commit();return;}
+            if(!query.isEmpty())try{prepareCity(app,query);}catch(Exception e){
+                for(String id:new String[]{"weather_open","weather_yandex"})app.getSharedPreferences(id,0).edit().putString("error","Поиск города: "+e.getMessage()).apply();
+                config.edit().putBoolean("cycle_failed",true).putBoolean("cycle_pending",false).commit();return;
+            }
+            final Location position=fix;
+            if(position!=null)resolveName(app,position.getLatitude(),position.getLongitude());
+            for(boolean ya:new boolean[]{true,false}){
+                if(ya&&!cycleYa)continue;
+                SharedPreferences cache=app.getSharedPreferences(ya?"weather_yandex":"weather_open",0);
+                if(!observeNetwork(app)){cache.edit().putString("error","Нет подключения к интернету").apply();continue;}
+                try{fetch(app,true,ya,position,query,cycleKey,cycleYa);}
+                catch(Exception e){cache.edit().putString("error",e.getMessage()==null?"Ошибка сети":e.getMessage()).apply();}
+            }
+            if(!sameConfig(config,query,cycleKey,cycleYa)){config.edit().remove("cycle_attempt").putBoolean("cycle_pending",false).commit();return;}
+            boolean failed=lastWeatherSuccess(app,query)<now;
+            WeatherSnapshot.save(app,displayLive(app));
+            config.edit().putBoolean("cycle_failed",failed).putBoolean("cycle_pending",false).commit();
+        }finally{
+            cycling=false;cycleDisplay=null;
+            ClockWidget.refresh(app);
+            if(done!=null)new android.os.Handler(android.os.Looper.getMainLooper()).post(done);
+        }
     }
 }
