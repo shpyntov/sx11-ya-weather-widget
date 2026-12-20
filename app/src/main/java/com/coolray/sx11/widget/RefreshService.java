@@ -9,7 +9,7 @@ public class RefreshService extends Service {
     }
     public IBinder onBind(Intent i){return null;}
     public int onStartCommand(Intent i,int flags,int id){
-        Weather.request(this,false,()->stopSelf(id));
+        Weather.request(this,false,()->{stopSelf(id);if(Weather.reconnectPending(this))schedule(this);});
         return START_NOT_STICKY;
     }
 }
